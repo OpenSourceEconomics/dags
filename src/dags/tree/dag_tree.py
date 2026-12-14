@@ -1,10 +1,11 @@
 """Functionality for concatenating functions in a DAG tree."""
 
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Literal, overload
 
 import networkx as nx
 
+from dags._immutables import fail_if_immutables_unavailable, frozendict
 from dags.dag import (
     concatenate_functions,
     create_arguments_of_concatenated_function,
@@ -41,6 +42,8 @@ def create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
     top_level_inputs: set[str] | Sequence[str] = (),
+    *,
+    return_immutables: bool = False,
 ) -> NestedInputStructureDict:
     """Create a nested input structure template based on the functions and targets.
 
@@ -48,11 +51,18 @@ def create_tree_with_input_types(
         functions: A nested dictionary of functions.
         targets: A nested dictionary of targets (or None).
         top_level_inputs: Names of inputs in the top-level namespace.
+        return_immutables: If True, every level of the result is a `frozendict`.
+            Requires Python 3.15 or later.
 
     Returns:
     -------
         A nested dictionary representing the expected input structure.
+
+    Raises:
+    ------
+        DagsError: If `return_immutables` is True and Python is older than 3.15.
     """
+    fail_if_immutables_unavailable(return_immutables=return_immutables)
     top_level_namespace = _get_top_level_namespace_initial(
         functions=functions,
         top_level_inputs=set(top_level_inputs),
@@ -86,6 +96,8 @@ def create_tree_with_input_types(
         arglist=arglist,
         targets=_targets,
     )[0]
+    if return_immutables:
+        return unflatten_from_qnames(frozendict(args))
     return unflatten_from_qnames(args)
 
 
@@ -124,6 +136,7 @@ def concatenate_functions_tree(
     targets: NestedTargetDict | None,
     *,
     enforce_signature: bool = True,
+    return_immutables: bool = False,
 ) -> Callable[[NestedInputDict], NestedOutputDict]:
     """Combine a nested dictionary of functions into a single callable.
 
@@ -132,11 +145,19 @@ def concatenate_functions_tree(
         inputs: A nested dictionary that defines the (structure of) inputs.
         targets: The nested dictionary of targets (or None).
         enforce_signature: Whether to enforce the function signature strictly.
+        return_immutables: If True, the callable returns a `frozendict` at every
+            level, whatever kind of mapping it is called with. Requires Python 3.15
+            or later.
 
     Returns:
     -------
         A callable that takes a NestedInputDict and returns a NestedOutputDict.
+
+    Raises:
+    ------
+        DagsError: If `return_immutables` is True and Python is older than 3.15.
     """
+    fail_if_immutables_unavailable(return_immutables=return_immutables)
     top_level_namespace = _get_top_level_namespace_final(
         functions=functions,
         inputs=inputs,
@@ -152,6 +173,7 @@ def concatenate_functions_tree(
         targets=targets_for_flat_dags,
         return_type="dict",
         enforce_signature=enforce_signature,
+        return_immutables=return_immutables,
     )
 
     def wrapper(inputs: NestedInputDict) -> NestedOutputDict:
@@ -162,10 +184,30 @@ def concatenate_functions_tree(
     return wrapper
 
 
+@overload
 def get_functions_without_tree_logic(
     functions: NestedFunctionDict,
     top_level_namespace: set[str],
-) -> QNameFunctionDict:
+    *,
+    return_immutables: Literal[False] = False,
+) -> QNameFunctionDict: ...
+
+
+@overload
+def get_functions_without_tree_logic(
+    functions: NestedFunctionDict,
+    top_level_namespace: set[str],
+    *,
+    return_immutables: Literal[True],
+) -> frozendict[str, Callable[..., Any]]: ...
+
+
+def get_functions_without_tree_logic(
+    functions: NestedFunctionDict,
+    top_level_namespace: set[str],
+    *,
+    return_immutables: bool = False,
+) -> QNameFunctionDict | frozendict[str, Callable[..., Any]]:
     """Return a functions dictionary that `dags.concatenate_functions` can work with.
 
     In particular, remove all tree logic by
@@ -180,6 +222,8 @@ def get_functions_without_tree_logic(
             A nested dictionary of functions.
         top_level_namespace:
             The elements of the top-level namespace.
+        return_immutables:
+            If True, return a `frozendict`. Requires Python 3.15 or later.
 
 
     Returns:
@@ -187,7 +231,12 @@ def get_functions_without_tree_logic(
     A flat dictionary mapping qualified absolute names to functions taking qualified
     absolute names as arguments.
 
+    Raises:
+    ------
+        DagsError: If `return_immutables` is True and Python is older than 3.15.
+
     """
+    fail_if_immutables_unavailable(return_immutables=return_immutables)
     tree_path_functions = flatten_to_tree_paths(functions)
 
     qname_functions = {}
@@ -199,7 +248,7 @@ def get_functions_without_tree_logic(
         )
         qname_functions[qname_from_tree_path(path)] = renamed
 
-    return qname_functions
+    return frozendict(qname_functions) if return_immutables else qname_functions
 
 
 def get_one_function_without_tree_logic(

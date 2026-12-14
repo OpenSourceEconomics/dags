@@ -16,11 +16,14 @@ concatenate_functions(
     enforce_signature: bool = True,
     set_annotations: bool = False,
     lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
 ) -> Callable[..., Any]
 ```
 
 Combine multiple interdependent functions into a single callable. Functions are executed
-in topological order based on name-matching dependencies.
+in topological order based on name-matching dependencies. With `return_immutables=True`,
+`return_type="dict"` gives a `frozendict` and `return_type="list"` a tuple; see
+[Immutable return types](#immutable-return-types).
 
 `dags.dag`
 
@@ -49,7 +52,8 @@ get_ancestors(
     targets: str | Sequence[str] | None,
     *,
     include_targets: bool = False,
-) -> set[str]
+    return_immutables: bool = False,
+) -> set[str] | frozenset[str]
 ```
 
 Find all functions that a set of targets depends on.
@@ -68,7 +72,8 @@ get_annotations(
     *,
     eval_str: bool = False,
     default: str | type | None = None,
-) -> dict[str, str] | dict[str, type]
+    return_immutables: bool = False,
+) -> dict[str, str] | dict[str, type] | frozendict[str, str] | frozendict[str, type]
 ```
 
 Get type annotations from a function, handling `functools.partial` and Python 3.14 edge
@@ -81,7 +86,11 @@ ______________________________________________________________________
 ### `dags.get_free_arguments`
 
 ```python
-get_free_arguments(func: Callable) -> list[str]
+get_free_arguments(
+    func: Callable,
+    *,
+    return_immutables: bool = False,
+) -> list[str] | tuple[str, ...]
 ```
 
 Get parameter names of a function, excluding arguments bound via `functools.partial`.
@@ -126,6 +135,35 @@ type-hint strings and `return_annotation` sets the return type — both written 
 wrapper's `__signature__`. Default values cannot be set.
 
 `dags.signature`
+
+______________________________________________________________________
+
+## Immutable return types
+
+Functions that build a container take `return_immutables: bool = False`. With `True`, a
+dict becomes a `frozendict`, a list a tuple and a set a frozenset; nested results are
+frozen at every level. The flag is available on `concatenate_functions`,
+`get_annotations`, `get_ancestors`, `get_free_arguments`,
+`dags.tree.concatenate_functions_tree`, `dags.tree.get_functions_without_tree_logic` and
+`dags.tree.create_tree_with_input_types`. The defaults never change.
+
+`return_immutables=True` needs the built-in `frozendict` and raises a `DagsError` below
+Python 3.15, also where the result would only be a tuple or a frozenset.
+
+Helpers that receive a container return the same kind of container, without a flag:
+`flatten_to_qnames`, `flatten_to_tree_paths`, `unflatten_from_qnames`,
+`unflatten_from_tree_paths`, `qnames`, `tree_paths` and
+`dags.annotations.ensure_annotations_are_strings`. A `frozendict` in gives a
+`frozendict` (or, for `qnames` and `tree_paths`, a tuple) out; any other mapping gives a
+dict (or a list), as before.
+
+Two things to keep in mind:
+
+- Under JAX, a dict and a `frozendict` are different tree structures (JAX 0.12.1), so a
+  jitted function compiles once per container type. Use one container type per call
+  path.
+- `pandas.DataFrame(frozendict(...))` builds a wrong frame without raising: one column
+  holding the keys (pandas 3.1.2). Convert with `dict(...)` first.
 
 ______________________________________________________________________
 
@@ -248,6 +286,7 @@ concatenate_functions_tree(
     targets: NestedTargetDict | None,
     *,
     enforce_signature: bool = True,
+    return_immutables: bool = False,
 ) -> Callable[[NestedInputDict], NestedOutputDict]
 ```
 
@@ -281,6 +320,8 @@ create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
     top_level_inputs: set[str] | Sequence[str] = (),
+    *,
+    return_immutables: bool = False,
 ) -> NestedInputStructureDict
 ```
 
@@ -298,7 +339,9 @@ ______________________________________________________________________
 get_functions_without_tree_logic(
     functions: NestedFunctionDict,
     top_level_namespace: set[str],
-) -> QNameFunctionDict
+    *,
+    return_immutables: bool = False,
+) -> QNameFunctionDict | frozendict[str, Callable]
 ```
 
 Flatten a nested function dict and rename all parameters to qualified absolute names,
