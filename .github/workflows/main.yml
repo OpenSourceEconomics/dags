@@ -37,16 +37,16 @@ jobs:
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
           frozen: true
           environments: ${{ matrix.environment }}
-      - name: Run all tests except Linux and py314.
-        if: runner.os != 'Linux' || matrix.environment != 'py314'
+      - name: Run all tests except Linux and py315.
+        if: runner.os != 'Linux' || matrix.environment != 'py315'
         shell: bash -el {0}
         run: pixi run --locked -e ${{ matrix.environment }} tests
-      - name: Run tests with codecov on Linux and py314.
-        if: runner.os == 'Linux' && matrix.environment == 'py314'
+      - name: Run tests with codecov on Linux and py315.
+        if: runner.os == 'Linux' && matrix.environment == 'py315'
         shell: bash -el {0}
         run: pixi run --locked -e ${{ matrix.environment }} tests-with-cov
       - name: Upload coverage report.
-        if: runner.os == 'Linux' && matrix.environment == 'py314'
+        if: runner.os == 'Linux' && matrix.environment == 'py315'
         uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
