@@ -5,10 +5,11 @@ import inspect
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, overload
 
 import networkx as nx
 
+from dags._immutables import fail_if_immutables_unavailable, frozendict
 from dags.annotations import (
     ensure_annotations_are_strings,
     get_annotations,
@@ -20,7 +21,13 @@ from dags.exceptions import (
     DagsError,
     MissingFunctionsError,
 )
-from dags.output import aggregated_output, dict_output, list_output, single_output
+from dags.output import (
+    _frozendict_output,
+    aggregated_output,
+    dict_output,
+    list_output,
+    single_output,
+)
 from dags.signature import with_signature
 from dags.utils import format_list_linewise
 
@@ -86,6 +93,70 @@ class FunctionExecutionInfo:
         return self.annotations["return"]
 
 
+@overload
+def concatenate_functions[T](
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: str,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["tuple", "list", "dict"] = "tuple",
+    aggregator: Callable[[T, T], T] | None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
+) -> Callable[..., Any]: ...
+
+
+@overload
+def concatenate_functions(
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: Sequence[str] | None = None,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["dict"],
+    aggregator: None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: Literal[True],
+) -> Callable[..., frozendict[str, Any]]: ...
+
+
+@overload
+def concatenate_functions(
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: Sequence[str] | None = None,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["tuple", "list"] = "tuple",
+    aggregator: None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: Literal[True],
+) -> Callable[..., tuple[Any, ...]]: ...
+
+
+@overload
+def concatenate_functions[T](
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: str | Sequence[str] | None = None,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["tuple", "list", "dict"] = "tuple",
+    aggregator: Callable[[T, T], T] | None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
+) -> Callable[..., Any]: ...
+
+
 def concatenate_functions[T](  # noqa: PLR0913
     functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
     targets: str | Sequence[str] | None = None,
@@ -97,6 +168,7 @@ def concatenate_functions[T](  # noqa: PLR0913
     enforce_signature: bool = True,
     set_annotations: bool = False,
     lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
 ) -> Callable[..., Any]:
     """Combine functions to one function that generates targets.
 
@@ -142,6 +214,11 @@ def concatenate_functions[T](  # noqa: PLR0913
         lexsort_key (callable or None): A function that takes a string and returns a
             value that can be used to sort the nodes. This is used to sort the nodes
             in the topological sort. If None, the nodes are sorted alphabetically.
+        return_immutables (bool): If True, the concatenated function returns
+            immutable containers: a `frozendict` for `return_type="dict"` and a tuple
+            for `return_type="list"`. With `set_annotations`, the return annotation
+            follows (a `frozendict` of per-key types for `"dict"`). Requires Python
+            3.15 or later.
 
     Returns:
     -------
@@ -155,7 +232,10 @@ def concatenate_functions[T](  # noqa: PLR0913
         - AnnotationMismatchError: If `set_annotations` is `True` and there are
             incompatible annotations in the DAG's components.
 
+        - DagsError: If `return_immutables` is `True` and Python is older than 3.15.
+
     """
+    fail_if_immutables_unavailable(return_immutables=return_immutables)
     if dag is None:
         # Create the DAG.
         dag = create_dag(functions=functions, targets=targets)
@@ -171,6 +251,7 @@ def concatenate_functions[T](  # noqa: PLR0913
         enforce_signature=enforce_signature,
         set_annotations=set_annotations,
         lexsort_key=lexsort_key,
+        return_immutables=return_immutables,
     )
 
 
@@ -225,6 +306,7 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
     enforce_signature: bool = True,
     set_annotations: bool = False,
     lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
 ) -> Callable[..., Any]:
     """Create combined function which allows executing a DAG in one function call.
 
@@ -261,6 +343,8 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
         lexsort_key (callable or None): A function that takes a string and returns a
             value that can be used to sort the nodes. This is used to sort the nodes
             in the topological sort. If None, the nodes are sorted alphabetically.
+        return_immutables (bool): If True, return a `frozendict` for
+            `return_type="dict"` and a tuple for `return_type="list"`.
 
     Returns:
     -------
@@ -326,6 +410,8 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
             set_annotations=set_annotations,
             return_annotation=inferred_return_type,
         )
+    elif return_type == "list" and return_immutables:
+        out = _concatenated
     elif return_type == "list":
         out = cast(
             "Callable[..., Any]",
@@ -333,6 +419,13 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
         )
     elif return_type == "tuple":
         out = _concatenated
+    elif return_type == "dict" and return_immutables:
+        out = cast(
+            "Callable[..., Any]",
+            _frozendict_output(
+                func=_concatenated, keys=_targets, set_annotations=set_annotations
+            ),
+        )
     elif return_type == "dict":
         out = cast(
             "Callable[..., Any]",
@@ -350,12 +443,33 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
     return out
 
 
+@overload
 def get_ancestors(
     functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
     targets: str | Sequence[str] | None,
     *,
     include_targets: bool = False,
-) -> set[str]:
+    return_immutables: Literal[False] = False,
+) -> set[str]: ...
+
+
+@overload
+def get_ancestors(
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: str | Sequence[str] | None,
+    *,
+    include_targets: bool = False,
+    return_immutables: Literal[True],
+) -> frozenset[str]: ...
+
+
+def get_ancestors(
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: str | Sequence[str] | None,
+    *,
+    include_targets: bool = False,
+    return_immutables: bool = False,
+) -> set[str] | frozenset[str]:
     """Build a DAG and extract all ancestors of targets.
 
     Args:
@@ -364,12 +478,19 @@ def get_ancestors(
             with node names as keys or just the values as a tuple for multiple outputs.
         targets (str): Name of the function that produces the target function.
         include_targets (bool): Whether to include the target as its own ancestor.
+        return_immutables (bool): If True, return a frozenset instead of a set.
+            Requires Python 3.15 or later.
 
     Returns:
     -------
-        set: The ancestors
+        set: The ancestors (a frozenset if `return_immutables` is True).
+
+    Raises:
+    ------
+        DagsError: If `return_immutables` is True and Python is older than 3.15.
 
     """
+    fail_if_immutables_unavailable(return_immutables=return_immutables)
     # Harmonize and check arguments.
     _functions, _targets = harmonize_and_check_functions_and_targets(
         functions,
@@ -384,7 +505,7 @@ def get_ancestors(
         ancestors |= nx.ancestors(dag, target)
         if include_targets:
             ancestors.add(target)
-    return ancestors
+    return frozenset(ancestors) if return_immutables else ancestors
 
 
 def harmonize_and_check_functions_and_targets(
