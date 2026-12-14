@@ -9,7 +9,7 @@ the same kind of container they were given. The flag needs the built-in
 import inspect
 import sys
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, Literal, assert_type
 
 import pytest
 
@@ -34,6 +34,7 @@ from dags.tree import (
     unflatten_from_qnames,
     unflatten_from_tree_paths,
 )
+from dags.tree.typing import NestedInputDict
 
 needs_frozendict = pytest.mark.skipif(
     sys.version_info < (3, 15), reason="the built-in frozendict needs Python 3.15"
@@ -142,13 +143,15 @@ def test_get_ancestors_returns_frozenset() -> None:
     ],
 )
 def test_concatenate_functions_returns_immutable(
-    return_type: str, container: type, values: object
+    return_type: Literal["tuple", "list", "dict"],
+    container: type,
+    values: object,
 ) -> None:
     expected = container(values)
     func = concatenate_functions(
         FLAT_FUNCTIONS,
         targets=["net", "tax"],
-        return_type=return_type,  # ty: ignore[invalid-argument-type]
+        return_type=return_type,
         return_immutables=True,
     )
     result = func(**FLAT_INPUTS)
@@ -164,13 +167,15 @@ def test_concatenate_functions_returns_immutable(
     ],
 )
 def test_concatenate_functions_return_annotation_is_immutable(
-    return_type: str, container: type, values: object
+    return_type: Literal["tuple", "list", "dict"],
+    container: type,
+    values: object,
 ) -> None:
     expected = container(values)
     func = concatenate_functions(
         FLAT_FUNCTIONS,
         targets=["net", "tax"],
-        return_type=return_type,  # ty: ignore[invalid-argument-type]
+        return_type=return_type,
         set_annotations=True,
         return_immutables=True,
     )
@@ -335,3 +340,52 @@ def test_key_listing_follows_input_type(
 def test_ensure_annotations_are_strings_follows_input_type(container: type) -> None:
     result = ensure_annotations_are_strings(container({"x": int, "return": "float"}))
     assert (type(result), result) == (container, {"x": "int", "return": "float"})
+
+
+@needs_frozendict
+def test_concatenate_functions_dict_type_is_frozendict_callable() -> None:
+    func = concatenate_functions(
+        FLAT_FUNCTIONS,
+        targets=["net", "tax"],
+        return_type="dict",
+        return_immutables=True,
+    )
+    assert_type(func, Callable[..., frozendict[str, Any]])
+
+
+@needs_frozendict
+@pytest.mark.parametrize("return_type", ["list", "tuple"])
+def test_concatenate_functions_sequence_type_is_tuple_callable(
+    return_type: str,
+) -> None:
+    func = concatenate_functions(
+        FLAT_FUNCTIONS,
+        targets=["net", "tax"],
+        return_type="list" if return_type == "list" else "tuple",
+        return_immutables=True,
+    )
+    assert_type(func, Callable[..., tuple[Any, ...]])
+
+
+@needs_frozendict
+def test_concatenate_functions_single_target_type_stays_any() -> None:
+    func = concatenate_functions(
+        FLAT_FUNCTIONS, targets="net", return_type="dict", return_immutables=True
+    )
+    assert_type(func, Callable[..., Any])
+
+
+@needs_frozendict
+def test_concatenate_functions_tree_type_is_frozendict_callable() -> None:
+    func = concatenate_functions_tree(
+        TREE_FUNCTIONS, TREE_INPUTS, TREE_TARGETS, return_immutables=True
+    )
+    assert_type(func, Callable[[NestedInputDict], frozendict[str, Any]])
+
+
+@needs_frozendict
+def test_create_tree_with_input_types_type_is_frozendict() -> None:
+    result = create_tree_with_input_types(
+        TREE_FUNCTIONS, TREE_TARGETS, return_immutables=True
+    )
+    assert_type(result, frozendict[str, Any])

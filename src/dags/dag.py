@@ -9,7 +9,7 @@ from typing import Any, Literal, cast, overload
 
 import networkx as nx
 
-from dags._immutables import fail_if_immutables_unavailable
+from dags._immutables import fail_if_immutables_unavailable, frozendict
 from dags.annotations import (
     ensure_annotations_are_strings,
     get_annotations,
@@ -91,6 +91,70 @@ class FunctionExecutionInfo:
     def return_annotation(self) -> str:
         """The return annotation of the function."""
         return self.annotations["return"]
+
+
+@overload
+def concatenate_functions[T](
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: str,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["tuple", "list", "dict"] = "tuple",
+    aggregator: Callable[[T, T], T] | None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
+) -> Callable[..., Any]: ...
+
+
+@overload
+def concatenate_functions(
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: Sequence[str] | None = None,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["dict"],
+    aggregator: None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: Literal[True],
+) -> Callable[..., frozendict[str, Any]]: ...
+
+
+@overload
+def concatenate_functions(
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: Sequence[str] | None = None,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["tuple", "list"] = "tuple",
+    aggregator: None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: Literal[True],
+) -> Callable[..., tuple[Any, ...]]: ...
+
+
+@overload
+def concatenate_functions[T](
+    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    targets: str | Sequence[str] | None = None,
+    *,
+    dag: nx.DiGraph | None = None,
+    return_type: Literal["tuple", "list", "dict"] = "tuple",
+    aggregator: Callable[[T, T], T] | None = None,
+    aggregator_return_type: str | None = None,
+    enforce_signature: bool = True,
+    set_annotations: bool = False,
+    lexsort_key: Callable[[str], Any] | None = None,
+    return_immutables: bool = False,
+) -> Callable[..., Any]: ...
 
 
 def concatenate_functions[T](  # noqa: PLR0913

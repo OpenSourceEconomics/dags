@@ -38,6 +38,26 @@ from dags.tree.validation import (
 )
 
 
+@overload
+def create_tree_with_input_types(
+    functions: NestedFunctionDict,
+    targets: NestedTargetDict | None = None,
+    top_level_inputs: set[str] | Sequence[str] = (),
+    *,
+    return_immutables: Literal[False] = False,
+) -> NestedInputStructureDict: ...
+
+
+@overload
+def create_tree_with_input_types(
+    functions: NestedFunctionDict,
+    targets: NestedTargetDict | None = None,
+    top_level_inputs: set[str] | Sequence[str] = (),
+    *,
+    return_immutables: Literal[True],
+) -> frozendict[str, Any]: ...
+
+
 def create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
@@ -128,6 +148,28 @@ def create_dag_tree(
     targets_for_flat_dags = qnames(targets) if targets is not None else None
 
     return create_dag(functions_for_flat_dags, targets_for_flat_dags)
+
+
+@overload
+def concatenate_functions_tree(
+    functions: NestedFunctionDict,
+    inputs: NestedInputDict,
+    targets: NestedTargetDict | None,
+    *,
+    enforce_signature: bool = True,
+    return_immutables: Literal[False] = False,
+) -> Callable[[NestedInputDict], NestedOutputDict]: ...
+
+
+@overload
+def concatenate_functions_tree(
+    functions: NestedFunctionDict,
+    inputs: NestedInputDict,
+    targets: NestedTargetDict | None,
+    *,
+    enforce_signature: bool = True,
+    return_immutables: Literal[True],
+) -> Callable[[NestedInputDict], frozendict[str, Any]]: ...
 
 
 def concatenate_functions_tree(
