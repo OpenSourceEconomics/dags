@@ -5,6 +5,7 @@ import inspect
 from collections.abc import Callable, Sequence
 from typing import Any, cast, overload
 
+from dags._immutables import frozendict
 from dags.annotations import get_annotations
 from dags.exceptions import DagsError
 from dags.signature import forwarder_annotations
@@ -113,6 +114,31 @@ def dict_output[**P, T](
     if callable(func):
         return decorator_dict_output(func)
     return decorator_dict_output
+
+
+def _frozendict_output[**P, T](
+    func: Callable[P, tuple[T, ...]],
+    *,
+    keys: Sequence[str],
+    set_annotations: bool = False,
+) -> Callable[P, frozendict[str, T]]:
+    """Convert tuple output to `frozendict` output."""
+
+    @functools.wraps(func)
+    def wrapper_frozendict_output(
+        *args: P.args, **kwargs: P.kwargs
+    ) -> frozendict[str, T]:
+        raw = func(*args, **kwargs)
+        return frozendict(zip(keys, raw, strict=True))
+
+    if set_annotations:
+        annotations = get_annotations(func)
+        if "return" in annotations:
+            tuple_of_types = cast("tuple[str, ...]", annotations["return"])
+            return_annotation = frozendict(zip(keys, tuple_of_types, strict=True))
+            _apply_return_annotation(wrapper_frozendict_output, func, return_annotation)
+
+    return wrapper_frozendict_output
 
 
 def list_output[**P, T](

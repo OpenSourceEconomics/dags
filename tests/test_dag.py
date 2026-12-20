@@ -515,10 +515,10 @@ def test_aggregator_no_inference_when_set_annotations_false() -> None:
 
 def test_concatenate_functions_invalid_return_type_raises() -> None:
     with pytest.raises(DagsError, match="Invalid return type"):
-        concatenate_functions(
+        concatenate_functions(  # ty: ignore[no-matching-overload]
             functions=[_leisure, _consumption],
             targets=["_leisure", "_consumption"],
-            return_type="set",  # ty: ignore[invalid-argument-type]
+            return_type="set",
         )
 
 
@@ -541,9 +541,9 @@ def test_get_ancestors_include_targets() -> None:
 
 def test_concatenate_functions_non_string_targets() -> None:
     with pytest.raises(DagsError, match="Targets must be strings"):
-        concatenate_functions(
+        concatenate_functions(  # ty: ignore[no-matching-overload]
             functions={"f": lambda: 1},
-            targets=[1],  # ty: ignore[invalid-argument-type]
+            targets=[1],
         )
 
 

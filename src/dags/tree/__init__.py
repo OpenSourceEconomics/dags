@@ -2,8 +2,9 @@
 
 import warnings
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal, overload
 
+from dags._immutables import frozendict
 from dags.tree.dag_tree import (
     concatenate_functions_tree,
     create_dag_tree,
@@ -48,10 +49,30 @@ def one_function_without_tree_logic(
     )
 
 
+@overload
 def functions_without_tree_logic(
     functions: NestedFunctionDict,
     top_level_namespace: set[str],
-) -> QNameFunctionDict:
+    *,
+    return_immutables: Literal[False] = False,
+) -> QNameFunctionDict: ...
+
+
+@overload
+def functions_without_tree_logic(
+    functions: NestedFunctionDict,
+    top_level_namespace: set[str],
+    *,
+    return_immutables: Literal[True],
+) -> frozendict[str, Callable[..., Any]]: ...
+
+
+def functions_without_tree_logic(
+    functions: NestedFunctionDict,
+    top_level_namespace: set[str],
+    *,
+    return_immutables: bool = False,
+) -> QNameFunctionDict | frozendict[str, Callable[..., Any]]:
     """Deprecated: Use get_functions_without_tree_logic instead."""
     warnings.warn(
         message="'functions_without_tree_logic' is deprecated in favor of "
@@ -63,6 +84,7 @@ def functions_without_tree_logic(
     return get_functions_without_tree_logic(
         functions=functions,
         top_level_namespace=top_level_namespace,
+        return_immutables=return_immutables,
     )
 
 
