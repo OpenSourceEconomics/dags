@@ -36,11 +36,8 @@ from dags.tree import (
 )
 from dags.tree.typing import NestedInputDict
 
-needs_frozendict = pytest.mark.skipif(
+supports_immutable_returns = pytest.mark.skipif(
     sys.version_info < (3, 15), reason="the built-in frozendict needs Python 3.15"
-)
-lacks_frozendict = pytest.mark.skipif(
-    sys.version_info >= (3, 15), reason="the built-in frozendict exists"
 )
 
 
@@ -102,38 +99,40 @@ FLAGGED_CALLS: dict[str, Callable[[], Any]] = {
 }
 
 
-@lacks_frozendict
+@pytest.mark.skipif(
+    sys.version_info >= (3, 15), reason="the built-in frozendict exists"
+)
 @pytest.mark.parametrize("call", FLAGGED_CALLS.values(), ids=FLAGGED_CALLS.keys())
 def test_return_immutables_raises_below_python_315(call: Callable[[], Any]) -> None:
     with pytest.raises(DagsError, match=r"Python 3\.15"):
         call()
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_get_free_arguments_returns_tuple() -> None:
     assert get_free_arguments(_income, return_immutables=True) == ("wage", "hours")
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize("eval_str", [False, True])
 def test_get_annotations_returns_frozendict(*, eval_str: bool) -> None:
     result = get_annotations(_income, eval_str=eval_str, return_immutables=True)
     assert type(result) is frozendict
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_get_annotations_leaves_function_annotations_a_dict() -> None:
     get_annotations(_income, return_immutables=True)
     assert type(_income.__annotations__) is dict
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_get_ancestors_returns_frozenset() -> None:
     result = get_ancestors(FLAT_FUNCTIONS, targets="net", return_immutables=True)
     assert result == frozenset({"income", "tax", "wage", "hours", "rate"})
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     ("return_type", "container", "values"),
     [
@@ -158,7 +157,7 @@ def test_concatenate_functions_returns_immutable(
     assert (type(result), result) == (type(expected), expected)
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     ("return_type", "container", "values"),
     [
@@ -183,7 +182,7 @@ def test_concatenate_functions_return_annotation_is_immutable(
     assert (type(annotation), annotation) == (type(expected), expected)
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_get_annotations_keeps_frozendict_return_annotation() -> None:
     func = concatenate_functions(
         FLAT_FUNCTIONS,
@@ -197,7 +196,7 @@ def test_get_annotations_keeps_frozendict_return_annotation() -> None:
     )
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize("input_type", [dict, frozendict])
 def test_concatenate_functions_tree_returns_nested_frozendicts(
     input_type: Callable[[Mapping[str, Any]], Mapping[str, Any]],
@@ -209,7 +208,7 @@ def test_concatenate_functions_tree_returns_nested_frozendicts(
     assert _is_frozen_at_every_level(func(inputs))
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_concatenate_functions_tree_values_unchanged_by_flag() -> None:
     func = concatenate_functions_tree(
         TREE_FUNCTIONS, TREE_INPUTS, TREE_TARGETS, return_immutables=True
@@ -217,7 +216,7 @@ def test_concatenate_functions_tree_values_unchanged_by_flag() -> None:
     assert func(TREE_INPUTS) == {"income": {"amount": 20.0}, "taxes": {"due": 10.0}}
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_get_functions_without_tree_logic_returns_frozendict() -> None:
     result = get_functions_without_tree_logic(
         TREE_FUNCTIONS, top_level_namespace={"income", "taxes"}, return_immutables=True
@@ -225,7 +224,7 @@ def test_get_functions_without_tree_logic_returns_frozendict() -> None:
     assert type(result) is frozendict
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_functions_without_tree_logic_returns_frozendict() -> None:
     with pytest.warns(FutureWarning):
         result = functions_without_tree_logic(
@@ -236,7 +235,7 @@ def test_functions_without_tree_logic_returns_frozendict() -> None:
     assert type(result) is frozendict
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_create_tree_with_input_types_returns_nested_frozendicts() -> None:
     result = create_tree_with_input_types(
         TREE_FUNCTIONS, TREE_TARGETS, return_immutables=True
@@ -255,7 +254,7 @@ def _frozen(tree: Mapping[Any, Any]) -> frozendict:
     )
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     "helper", [flatten_to_qnames, flatten_to_tree_paths], ids=["qnames", "tree_paths"]
 )
@@ -267,7 +266,7 @@ def test_flatten_follows_top_level_input_type(
     assert type(helper(container(NESTED))) is container
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     ("helper", "flat"),
     [
@@ -284,7 +283,7 @@ def test_unflatten_frozendict_gives_frozendicts_at_every_level(
     assert (_is_frozen_at_every_level(result), result) == (True, _frozen(NESTED))
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     ("helper", "flat"),
     [
@@ -300,7 +299,7 @@ def test_unflatten_frozendict_leaves_leaf_values_alone(
     assert type(helper(frozendict(flat))["a"]["b"]) is dict
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     "helper", [unflatten_from_qnames, unflatten_from_tree_paths], ids=["q", "t"]
 )
@@ -311,7 +310,7 @@ def test_unflatten_dict_gives_plain_dicts(
     assert type(helper(dict(flat))["a"]) is dict
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize(
     ("helper", "expected"),
     [
@@ -335,14 +334,14 @@ def test_key_listing_follows_input_type(
     assert (type(result), result) == (sequence, sequence(expected))
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize("container", [dict, frozendict])
 def test_ensure_annotations_are_strings_follows_input_type(container: type) -> None:
     result = ensure_annotations_are_strings(container({"x": int, "return": "float"}))
     assert (type(result), result) == (container, {"x": "int", "return": "float"})
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_concatenate_functions_dict_type_is_frozendict_callable() -> None:
     func = concatenate_functions(
         FLAT_FUNCTIONS,
@@ -353,7 +352,7 @@ def test_concatenate_functions_dict_type_is_frozendict_callable() -> None:
     assert_type(func, Callable[..., frozendict[str, Any]])
 
 
-@needs_frozendict
+@supports_immutable_returns
 @pytest.mark.parametrize("return_type", ["list", "tuple"])
 def test_concatenate_functions_sequence_type_is_tuple_callable(
     return_type: str,
@@ -367,7 +366,7 @@ def test_concatenate_functions_sequence_type_is_tuple_callable(
     assert_type(func, Callable[..., tuple[Any, ...]])
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_concatenate_functions_single_target_type_stays_any() -> None:
     func = concatenate_functions(
         FLAT_FUNCTIONS, targets="net", return_type="dict", return_immutables=True
@@ -375,7 +374,7 @@ def test_concatenate_functions_single_target_type_stays_any() -> None:
     assert_type(func, Callable[..., Any])
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_concatenate_functions_tree_type_is_frozendict_callable() -> None:
     func = concatenate_functions_tree(
         TREE_FUNCTIONS, TREE_INPUTS, TREE_TARGETS, return_immutables=True
@@ -383,7 +382,7 @@ def test_concatenate_functions_tree_type_is_frozendict_callable() -> None:
     assert_type(func, Callable[[NestedInputDict], frozendict[str, Any]])
 
 
-@needs_frozendict
+@supports_immutable_returns
 def test_create_tree_with_input_types_type_is_frozendict() -> None:
     result = create_tree_with_input_types(
         TREE_FUNCTIONS, TREE_TARGETS, return_immutables=True
