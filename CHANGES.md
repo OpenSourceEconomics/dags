@@ -4,7 +4,7 @@ This is a record of all past dags releases and what went into them in reverse
 chronological order. We follow [semantic versioning](https://semver.org/) and all
 releases are available on [conda-forge](https://anaconda.org/conda-forge/dags).
 
-## Unreleased
+## 0.8.0
 
 - :gh:`95` Add `return_immutables` to the functions that build containers, returning a
   `frozendict`, tuple or frozenset on Python 3.15+ (:ghuser:`hmgaudecker`).
