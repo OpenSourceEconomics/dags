@@ -1,6 +1,7 @@
 """Validation utilities for DAG trees."""
 
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 
 from dags.tree.exceptions import (
     RepeatedTopLevelElementError,
@@ -23,7 +24,7 @@ def fail_if_paths_are_invalid(  # noqa: PLR0913
     data_tree: NestedStructureDict | None = None,
     input_structure: NestedInputDict | None = None,
     targets: NestedTargetDict | None = None,
-    top_level_namespace: set[str] | Sequence[str] = (),
+    top_level_namespace: AbstractSet[str] | Sequence[str] = (),
 ) -> None:
     """Fail if the paths in the (different parts of the) functions tree are invalid.
 
@@ -85,7 +86,7 @@ def fail_if_paths_are_invalid(  # noqa: PLR0913
 
 
 def fail_if_path_elements_have_trailing_underscores(
-    all_tree_paths: set[tuple[str, ...]],
+    all_tree_paths: AbstractSet[tuple[str, ...]],
 ) -> None:
     """Check if any element of the tree path except the leaf ends with an underscore.
 
@@ -113,15 +114,15 @@ def fail_if_path_elements_have_trailing_underscores(
 
 def _path_repeats_top_level_element(
     path: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: frozenset[str],
 ) -> bool:
     """Check if any non-root element of path is in the top-level namespace."""
     return len(path) > 1 and any(name in top_level_namespace for name in path[1:])
 
 
 def fail_if_top_level_elements_repeated_in_paths(
-    all_tree_paths: set[tuple[str, ...]],
-    top_level_namespace: set[str],
+    all_tree_paths: AbstractSet[tuple[str, ...]],
+    top_level_namespace: AbstractSet[str],
 ) -> None:
     """Fail if any element of the top-level namespace is repeated elsewhere.
 
@@ -136,10 +137,11 @@ def fail_if_top_level_elements_repeated_in_paths(
         RepeatedTopLevelElementError: If any element of the top-level namespace is
             repeated further down in the hierarchy.
     """
+    forbidden = frozenset(top_level_namespace)
     collected_errors = {
         path
         for path in all_tree_paths
-        if _path_repeats_top_level_element(path, top_level_namespace)
+        if _path_repeats_top_level_element(path, forbidden)
     }
     if collected_errors:
         paths = "\n".join(str(p) for p in collected_errors)
@@ -147,14 +149,14 @@ def fail_if_top_level_elements_repeated_in_paths(
             "Elements of the top-level namespace must not be repeated further down "
             f"in the hierarchy. Offending path(s):\n\n{paths}\n\n\n"
             "Top-level namespace:\n\n"
-            f"{format_list_linewise(sorted(top_level_namespace))}"
+            f"{format_list_linewise(tuple(sorted(top_level_namespace)))}"
         )
         raise RepeatedTopLevelElementError(msg)
 
 
 def fail_if_top_level_elements_repeated_in_single_path(
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
 ) -> None:
     """Fail if elements of `tree_path` repeat elements of the top-level namespace.
 
@@ -169,7 +171,7 @@ def fail_if_top_level_elements_repeated_in_single_path(
         RepeatedTopLevelElementError: If any element of `tree_path` equals an element in
             the top-level namespace.
     """
-    if _path_repeats_top_level_element(tree_path, top_level_namespace):
+    if _path_repeats_top_level_element(tree_path, frozenset(top_level_namespace)):
         msg = (
             "Elements of the top-level namespace must not be repeated further down "
             f"in the hierarchy. Path:\n\n{tree_path}\n\n\n"

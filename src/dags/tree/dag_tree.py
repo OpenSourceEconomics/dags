@@ -1,11 +1,12 @@
 """Functionality for concatenating functions in a DAG tree."""
 
 from collections.abc import Callable, Sequence
-from typing import Any, Literal, overload
-
-import networkx as nx
+from collections.abc import Set as AbstractSet
+from types import MappingProxyType
+from typing import Literal, overload
 
 from dags._immutables import fail_if_immutables_unavailable, frozendict
+from dags._typing import Dag, UserFunction, UserValue
 from dags.dag import (
     concatenate_functions,
     create_arguments_of_concatenated_function,
@@ -42,7 +43,7 @@ from dags.tree.validation import (
 def create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
-    top_level_inputs: set[str] | Sequence[str] = (),
+    top_level_inputs: AbstractSet[str] | Sequence[str] = (),
     *,
     return_immutables: Literal[False] = False,
 ) -> NestedInputStructureDict: ...
@@ -52,16 +53,16 @@ def create_tree_with_input_types(
 def create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
-    top_level_inputs: set[str] | Sequence[str] = (),
+    top_level_inputs: AbstractSet[str] | Sequence[str] = (),
     *,
     return_immutables: Literal[True],
-) -> frozendict[str, Any]: ...
+) -> frozendict[str, UserValue]: ...
 
 
 def create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
-    top_level_inputs: set[str] | Sequence[str] = (),
+    top_level_inputs: AbstractSet[str] | Sequence[str] = (),
     *,
     return_immutables: bool = False,
 ) -> NestedInputStructureDict:
@@ -85,7 +86,7 @@ def create_tree_with_input_types(
     fail_if_immutables_unavailable(return_immutables=return_immutables)
     top_level_namespace = _get_top_level_namespace_initial(
         functions=functions,
-        top_level_inputs=set(top_level_inputs),
+        top_level_inputs=frozenset(top_level_inputs),
     )
     functions_for_flat_dags = get_functions_without_tree_logic(
         functions=functions,
@@ -118,14 +119,14 @@ def create_tree_with_input_types(
     )[0]
     if return_immutables:
         return unflatten_from_qnames(frozendict(args))
-    return unflatten_from_qnames(args)
+    return unflatten_from_qnames(dict(args))
 
 
 def create_dag_tree(
     functions: NestedFunctionDict,
     inputs: NestedInputDict,
     targets: NestedTargetDict | None,
-) -> nx.DiGraph:
+) -> Dag:
     """Build a DAG from the given functions, targets, and input structure.
 
     Args:
@@ -169,7 +170,7 @@ def concatenate_functions_tree(
     *,
     enforce_signature: bool = True,
     return_immutables: Literal[True],
-) -> Callable[[NestedInputDict], frozendict[str, Any]]: ...
+) -> Callable[[NestedInputDict], frozendict[str, UserValue]]: ...
 
 
 def concatenate_functions_tree(
@@ -229,7 +230,7 @@ def concatenate_functions_tree(
 @overload
 def get_functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: Literal[False] = False,
 ) -> QNameFunctionDict: ...
@@ -238,18 +239,18 @@ def get_functions_without_tree_logic(
 @overload
 def get_functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: Literal[True],
-) -> frozendict[str, Callable[..., Any]]: ...
+) -> frozendict[str, UserFunction]: ...
 
 
 def get_functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: bool = False,
-) -> QNameFunctionDict | frozendict[str, Callable[..., Any]]:
+) -> QNameFunctionDict | frozendict[str, UserFunction]:
     """Return a functions dictionary that `dags.concatenate_functions` can work with.
 
     In particular, remove all tree logic by
@@ -280,6 +281,8 @@ def get_functions_without_tree_logic(
     """
     fail_if_immutables_unavailable(return_immutables=return_immutables)
     tree_path_functions = flatten_to_tree_paths(functions)
+    # Convert once, so that this is not repeated for every function.
+    top_level_namespace = frozenset(top_level_namespace)
 
     qname_functions = {}
     for path, func in tree_path_functions.items():
@@ -294,10 +297,10 @@ def get_functions_without_tree_logic(
 
 
 def get_one_function_without_tree_logic(
-    function: Callable[..., Any],
+    function: UserFunction,
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
-) -> Callable[..., Any]:
+    top_level_namespace: AbstractSet[str],
+) -> UserFunction:
     """Convert a single function to work without tree logic.
 
     Args:
@@ -314,15 +317,15 @@ def get_one_function_without_tree_logic(
         mapper=_map_parameters_rel_to_abs(
             func=function,
             current_namespace=tree_path[:-1],
-            top_level_namespace=top_level_namespace,
+            top_level_namespace=frozenset(top_level_namespace),
         ),
     )
 
 
 def _get_top_level_namespace_initial(
     functions: NestedFunctionDict,
-    top_level_inputs: set[str],
-) -> set[str]:
+    top_level_inputs: frozenset[str],
+) -> frozenset[str]:
     """Get the elements of the top-level namespace.
 
     Args:
@@ -333,23 +336,24 @@ def _get_top_level_namespace_initial(
     -------
         The elements of the top-level namespace.
     """
-    paths = set(tree_paths(functions))
-    top_level_elements_from_functions = {path[0] for path in paths}
+    top_level_elements_from_functions = frozenset(
+        path[0] for path in tree_paths(functions)
+    )
     return top_level_elements_from_functions | top_level_inputs
 
 
 def _get_top_level_namespace_final(
     functions: NestedFunctionDict, inputs: NestedInputStructureDict
-) -> set[str]:
+) -> frozenset[str]:
     all_tree_paths = set(tree_paths(functions)) | set(tree_paths(inputs))
-    return {path[0] for path in all_tree_paths}
+    return frozenset(path[0] for path in all_tree_paths)
 
 
 def _map_parameters_rel_to_abs(
-    func: Callable[..., Any],
+    func: UserFunction,
     current_namespace: tuple[str, ...],
-    top_level_namespace: set[str],
-) -> dict[str, str]:
+    top_level_namespace: frozenset[str],
+) -> MappingProxyType[str, str]:
     """Map (potentially) relative parameter names to qualified absolute names.
 
     Args:
@@ -359,22 +363,24 @@ def _map_parameters_rel_to_abs(
 
     Returns:
     -------
-        A dictionary mapping original parameter names to qualified absolute names.
+        A mapping from original parameter names to qualified absolute names.
     """
-    return {
-        old_name: _get_parameter_absolute_path(
-            parameter_name=old_name,
-            current_namespace=current_namespace,
-            top_level_namespace=top_level_namespace,
-        )
-        for old_name in get_free_arguments(func)
-    }
+    return MappingProxyType(
+        {
+            old_name: _get_parameter_absolute_path(
+                parameter_name=old_name,
+                current_namespace=current_namespace,
+                top_level_namespace=top_level_namespace,
+            )
+            for old_name in get_free_arguments(func)
+        }
+    )
 
 
 def _get_parameter_absolute_path(
     parameter_name: str,
     current_namespace: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: frozenset[str],
 ) -> str:
     """Map a parameter name to its qualified version. Raise an error if not present.
 
@@ -403,7 +409,7 @@ def _get_parameter_absolute_path(
 def _get_parameter_tree_path(
     parameter_name: str,
     current_namespace: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: frozenset[str],
 ) -> tuple[str, ...]:
     """Return the path to the function/input that the parameter points to.
 

@@ -319,7 +319,7 @@ ______________________________________________________________________
 create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
-    top_level_inputs: set[str] | Sequence[str] = (),
+    top_level_inputs: AbstractSet[str] | Sequence[str] = (),
     *,
     return_immutables: bool = False,
 ) -> NestedInputStructureDict
@@ -338,7 +338,7 @@ ______________________________________________________________________
 ```python
 get_functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: bool = False,
 ) -> QNameFunctionDict | frozendict[str, Callable]
@@ -357,7 +357,7 @@ ______________________________________________________________________
 get_one_function_without_tree_logic(
     function: Callable,
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
 ) -> Callable
 ```
 
@@ -381,7 +381,7 @@ fail_if_paths_are_invalid(
     data_tree: NestedStructureDict | None = None,
     input_structure: NestedInputDict | None = None,
     targets: NestedTargetDict | None = None,
-    top_level_namespace: set[str] | Sequence[str] = (),
+    top_level_namespace: AbstractSet[str] | Sequence[str] = (),
 ) -> None
 ```
 
@@ -396,7 +396,7 @@ ______________________________________________________________________
 
 ```python
 fail_if_path_elements_have_trailing_underscores(
-    all_tree_paths: set[tuple[str, ...]],
+    all_tree_paths: AbstractSet[tuple[str, ...]],
 ) -> None
 ```
 
@@ -410,8 +410,8 @@ ______________________________________________________________________
 
 ```python
 fail_if_top_level_elements_repeated_in_paths(
-    all_tree_paths: set[tuple[str, ...]],
-    top_level_namespace: set[str],
+    all_tree_paths: AbstractSet[tuple[str, ...]],
+    top_level_namespace: AbstractSet[str],
 ) -> None
 ```
 
@@ -426,7 +426,7 @@ ______________________________________________________________________
 ```python
 fail_if_top_level_elements_repeated_in_single_path(
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
 ) -> None
 ```
 

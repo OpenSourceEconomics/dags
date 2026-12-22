@@ -2,27 +2,29 @@
 
 import functools
 import inspect
-from collections.abc import Callable
-from typing import Any, Literal, overload
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Literal, overload
 
 from dags._immutables import fail_if_immutables_unavailable, frozendict
+from dags._typing import Annotation, UserFunction
 
 
 @overload
 def get_free_arguments(
-    func: Callable[..., Any], *, return_immutables: Literal[False] = False
-) -> list[str]: ...
+    func: UserFunction, *, return_immutables: Literal[False] = False
+) -> list[str]: ...  # noqa: IMM001 - mutable unless `return_immutables` is set
 
 
 @overload
 def get_free_arguments(
-    func: Callable[..., Any], *, return_immutables: Literal[True]
+    func: UserFunction, *, return_immutables: Literal[True]
 ) -> tuple[str, ...]: ...
 
 
 def get_free_arguments(
-    func: Callable[..., Any], *, return_immutables: bool = False
-) -> list[str] | tuple[str, ...]:
+    func: UserFunction, *, return_immutables: bool = False
+) -> list[str] | tuple[str, ...]:  # noqa: IMM001 - mutable unless `return_immutables` is set
     """Get the names of all free (non-partialled) arguments of a function.
 
     For regular functions, this returns all parameter names. For partial functions,
@@ -56,27 +58,27 @@ def get_free_arguments(
 
 @overload
 def get_annotations(
-    func: Callable[..., Any],
+    func: UserFunction,
     *,
     eval_str: Literal[False] = False,
     default: str | None = None,
     return_immutables: Literal[False] = False,
-) -> dict[str, str]: ...
+) -> dict[str, str]: ...  # noqa: IMM001 - mutable unless `return_immutables` is set
 
 
 @overload
 def get_annotations(
-    func: Callable[..., Any],
+    func: UserFunction,
     *,
     eval_str: Literal[True] = True,
     default: type | None = None,
     return_immutables: Literal[False] = False,
-) -> dict[str, type]: ...
+) -> dict[str, type]: ...  # noqa: IMM001 - mutable unless `return_immutables` is set
 
 
 @overload
 def get_annotations(
-    func: Callable[..., Any],
+    func: UserFunction,
     *,
     eval_str: Literal[False] = False,
     default: str | None = None,
@@ -86,7 +88,7 @@ def get_annotations(
 
 @overload
 def get_annotations(
-    func: Callable[..., Any],
+    func: UserFunction,
     *,
     eval_str: Literal[True] = True,
     default: type | None = None,
@@ -95,12 +97,12 @@ def get_annotations(
 
 
 def get_annotations(
-    func: Callable[..., Any],
+    func: UserFunction,
     *,
     eval_str: bool = False,
     default: str | type | None = None,
     return_immutables: bool = False,
-) -> dict[str, str] | dict[str, type] | frozendict[str, str] | frozendict[str, type]:
+) -> dict[str, str] | dict[str, type] | frozendict[str, str] | frozendict[str, type]:  # noqa: IMM001 - mutable unless `return_immutables` is set
     """Thin wrapper around inspect.get_annotations.
 
     Compared to inspect.get_annotations, this function also handles partialled funcs,
@@ -136,8 +138,8 @@ def get_annotations(
         annotations = inspect.get_annotations(func, eval_str=eval_str)
 
     free_arguments = get_free_arguments(func)
-    annotation_keys = {k for k in annotations if k != "return"}
-    signature_params = set(free_arguments)
+    annotation_keys = frozenset(k for k in annotations if k != "return")
+    signature_params = frozenset(free_arguments)
 
     if _has_args_kwargs_annotation_mismatch(annotation_keys, signature_params):
         annotations = _get_annotations_from_signature(func, eval_str=eval_str)
@@ -148,17 +150,19 @@ def get_annotations(
 
 @overload
 def ensure_annotations_are_strings(
-    annotations: frozendict[str, Any],
+    annotations: frozendict[str, Annotation],
 ) -> frozendict[str, str]: ...
 
 
 @overload
-def ensure_annotations_are_strings(annotations: dict[str, Any]) -> dict[str, str]: ...
+def ensure_annotations_are_strings(
+    annotations: Mapping[str, Annotation],
+) -> dict[str, str]: ...  # noqa: IMM001 - a `frozendict` as input gives a `frozendict`
 
 
 def ensure_annotations_are_strings(
-    annotations: dict[str, Any] | frozendict[str, Any],
-) -> dict[str, str] | frozendict[str, str]:
+    annotations: Mapping[str, Annotation],
+) -> dict[str, str] | frozendict[str, str]:  # noqa: IMM001 - a `frozendict` as input gives a `frozendict`
     """Ensure all type annotations are strings, converting if necessary.
 
     In Python 3.14+, annotations may be evaluated at runtime rather than stored
@@ -180,12 +184,12 @@ def ensure_annotations_are_strings(
     return frozendict(result) if isinstance(annotations, frozendict) else result
 
 
-def _get_str_repr(obj: object) -> str:
+def _get_str_repr(obj: Annotation) -> str:
     return getattr(obj, "__name__", str(obj))
 
 
 def _has_args_kwargs_annotation_mismatch(
-    annotation_keys: set[str], signature_params: set[str]
+    annotation_keys: frozenset[str], signature_params: frozenset[str]
 ) -> bool:
     """Check if annotations have the args/kwargs mismatch from Python 3.14.
 
@@ -201,8 +205,8 @@ def _has_args_kwargs_annotation_mismatch(
 
 
 def _get_annotations_from_signature(
-    func: Callable[..., Any], *, eval_str: bool
-) -> dict[str, Any]:
+    func: UserFunction, *, eval_str: bool
+) -> MappingProxyType[str, Annotation]:
     """Extract annotations from the function signature.
 
     This is a fallback for when inspect.get_annotations returns incorrect results:
@@ -213,7 +217,7 @@ def _get_annotations_from_signature(
 
     """
     sig = inspect.signature(func)
-    annotations: dict[str, Any] = {}
+    annotations: dict[str, Annotation] = {}
     for param_name, param in sig.parameters.items():
         if param.annotation != inspect.Parameter.empty:
             annotations[param_name] = _normalise_annotation(
@@ -223,10 +227,10 @@ def _get_annotations_from_signature(
         annotations["return"] = _normalise_annotation(
             sig.return_annotation, eval_str=eval_str
         )
-    return annotations
+    return MappingProxyType(annotations)
 
 
-def _normalise_annotation(annotation: Any, *, eval_str: bool) -> Any:
+def _normalise_annotation(annotation: Annotation, *, eval_str: bool) -> Annotation:
     """Normalise a single signature annotation for `get_annotations`.
 
     With `eval_str=True` the annotation is returned untouched. With

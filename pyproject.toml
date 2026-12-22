@@ -158,6 +158,7 @@ per-file-ignores."tests/*" = [
   "S101",    # Use of assert
 ]
 per-file-ignores."tests/test_dag.py" = [ "ARG001" ]  # Unused function argument
+external = [ "IMM", "PAN" ]  # codes of the annotation hooks, for `# noqa`
 pydocstyle.convention = "google"
 
 [tool.codespell]
@@ -207,13 +208,14 @@ rules.ineffective-final = "error"
 rules.invalid-enum-member-annotation = "error"
 rules.invalid-ignore-comment = "error"
 rules.invalid-legacy-positional-parameter = "error"
+rules.missing-type-argument = "error"
 rules.redundant-cast = "error"
 rules.unknown-rule-in-ignore-comment = "error"
 rules.unused-coroutine = "error"
 rules.unused-ignore-comment = "error"
 
 [tool.pytest]
-ini_options.norecursedirs = [ "docs" ]
+ini_options.norecursedirs = [ ".*", "docs" ]
 ini_options.addopts = [ "--pdbcls=pdbp:Pdb" ]
 ini_options.filterwarnings = []
 
@@ -222,6 +224,22 @@ ini_options.filterwarnings = []
 [tool.dead-code]
 consumers = [ "src", "docs" ]
 public = [ "src/dags/" ]
+
+# Read by the `immutability` hook (`.ai-instructions/hooks/immutability.py`). These
+# files hold the functions and types that users of dags call and name, so public
+# parameters there may be a `Mapping` or `Sequence`.
+[tool.immutability]
+boundary = [
+  "src/dags/annotations.py",
+  "src/dags/dag.py",
+  "src/dags/output.py",
+  "src/dags/signature.py",
+  "src/dags/tree/__init__.py",
+  "src/dags/tree/dag_tree.py",
+  "src/dags/tree/tree_utils.py",
+  "src/dags/tree/typing.py",
+  "src/dags/tree/validation.py",
+]
 
 [tool.yamlfix]
 line_length = 88

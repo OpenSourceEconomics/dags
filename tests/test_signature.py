@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+from types import MappingProxyType
 
 import pytest
 
@@ -39,8 +40,10 @@ def example_signature_annotated() -> inspect.Signature:
 
 def test_create_signature(example_signature: inspect.Signature) -> None:
     created = _create_signature(
-        args_types={"a": inspect.Parameter.empty, "b": inspect.Parameter.empty},
-        kwargs_types={"c": inspect.Parameter.empty},
+        args_types=MappingProxyType(
+            {"a": inspect.Parameter.empty, "b": inspect.Parameter.empty}
+        ),
+        kwargs_types=MappingProxyType({"c": inspect.Parameter.empty}),
     )
     assert created == example_signature
 
@@ -49,8 +52,8 @@ def test_create_signature_annotated(
     example_signature_annotated: inspect.Signature,
 ) -> None:
     created = _create_signature(
-        args_types={"a": "int", "b": "float"},
-        kwargs_types={"c": "bool"},
+        args_types=MappingProxyType({"a": "int", "b": "float"}),
+        kwargs_types=MappingProxyType({"c": "bool"}),
         return_annotation="float",
     )
     assert created == example_signature_annotated

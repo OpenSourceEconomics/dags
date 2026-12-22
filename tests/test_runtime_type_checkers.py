@@ -30,6 +30,7 @@ from beartype import BeartypeConf, BeartypeStrategy, beartype
 from dags.dag import concatenate_functions
 from dags.output import aggregated_output, dict_output, list_output, single_output
 from dags.signature import rename_arguments, with_signature
+from dags.tree import flatten_to_qnames
 
 # Representative of pylcm's perimeter setup: full O(n) container validation and
 # the PEP-484 numeric tower. The forwarder-shape invariant is conf-independent,
@@ -150,3 +151,9 @@ def test_beartype_does_not_enforce_user_signature_on_concatenated_function(
     )
     checked = beartype(conf=_CONF)(concatenated)
     checked(x=1.5, y=2.0)
+
+
+def test_beartype_resolves_the_nested_types_of_tree_functions() -> None:
+    """Runtime type checkers can resolve the recursive types in `dags.tree.typing`."""
+    checked = beartype(conf=_CONF)(flatten_to_qnames)
+    assert checked({"a": {"b": 1}}) == {"a__b": 1}

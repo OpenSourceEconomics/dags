@@ -3,18 +3,21 @@
 import functools
 import inspect
 from collections.abc import Callable, Sequence
-from typing import Any, cast, overload
+from typing import overload
 
 from dags._immutables import frozendict
+from dags._typing import Annotation, UserFunction
 from dags.annotations import get_annotations
 from dags.exceptions import DagsError
 from dags.signature import forwarder_annotations
 
+type _DictOutput[T] = dict[str, T]  # noqa: IMM001 - `return_type="dict"` gives a dict
+
 
 def _apply_return_annotation(
-    wrapper: Callable[..., Any],
-    func: Callable[..., Any],
-    return_annotation: Any,
+    wrapper: UserFunction,
+    func: UserFunction,
+    return_annotation: Annotation,
 ) -> None:
     """Apply a new return annotation to a wrapper function.
 
@@ -38,6 +41,15 @@ def _apply_return_annotation(
     wrapper.__annotations__ = forwarder_annotations()
 
 
+def _get_types_of_outputs(func: UserFunction) -> tuple[str, ...]:
+    """Get the type of each value in the tuple that a concatenated function returns.
+
+    The return annotation of such a function is a tuple of type strings, which the
+    return type of `get_annotations` cannot express.
+    """
+    return tuple(get_annotations(func)["return"])
+
+
 def single_output[**P, T, *MixedTupleType](
     func: Callable[P, tuple[T, *MixedTupleType]] | Callable[P, tuple[T, ...]],
     *,
@@ -51,14 +63,8 @@ def single_output[**P, T, *MixedTupleType](
         return raw[0]
 
     if set_annotations:
-        annotations = get_annotations(func)
-        if "return" in annotations:
-            # `func` is a tuple-returning concatenated function; its return
-            # annotation (recovered from `__signature__`) is a tuple of type
-            # strings, which `get_annotations`' `dict[str, str]` type cannot
-            # express.
-            tuple_of_types = cast("tuple[str, ...]", annotations["return"])
-            _apply_return_annotation(wrapper_single_output, func, tuple_of_types[0])
+        return_annotation = _get_types_of_outputs(func)[0]
+        _apply_return_annotation(wrapper_single_output, func, return_annotation)
 
     return wrapper_single_output
 
@@ -69,13 +75,13 @@ def dict_output[**P, T](
     *,
     keys: Sequence[str],
     set_annotations: bool = False,
-) -> Callable[P, dict[str, T]]: ...
+) -> Callable[P, _DictOutput[T]]: ...
 
 
 @overload
 def dict_output[**P, T](
     *, keys: Sequence[str], set_annotations: bool = False
-) -> Callable[[Callable[P, tuple[T, ...]]], Callable[P, dict[str, T]]]: ...
+) -> Callable[[Callable[P, tuple[T, ...]]], Callable[P, _DictOutput[T]]]: ...
 
 
 def dict_output[**P, T](
@@ -84,8 +90,8 @@ def dict_output[**P, T](
     keys: Sequence[str] | None = None,
     set_annotations: bool = False,
 ) -> (
-    Callable[P, dict[str, T]]
-    | Callable[[Callable[P, tuple[T, ...]]], Callable[P, dict[str, T]]]
+    Callable[P, _DictOutput[T]]
+    | Callable[[Callable[P, tuple[T, ...]]], Callable[P, _DictOutput[T]]]
 ):
     """Convert tuple output to dict output."""
     if keys is None:
@@ -96,18 +102,16 @@ def dict_output[**P, T](
 
     def decorator_dict_output(
         func: Callable[P, tuple[T, ...]],
-    ) -> Callable[P, dict[str, T]]:
+    ) -> Callable[P, _DictOutput[T]]:
         @functools.wraps(func)
-        def wrapper_dict_output(*args: P.args, **kwargs: P.kwargs) -> dict[str, T]:
+        def wrapper_dict_output(*args: P.args, **kwargs: P.kwargs) -> _DictOutput[T]:
             raw = func(*args, **kwargs)
             return dict(zip(keys, raw, strict=True))
 
         if set_annotations:
-            annotations = get_annotations(func)
-            if "return" in annotations:
-                tuple_of_types = cast("tuple[str, ...]", annotations["return"])
-                return_annotation = dict(zip(keys, tuple_of_types, strict=True))
-                _apply_return_annotation(wrapper_dict_output, func, return_annotation)
+            types = _get_types_of_outputs(func)
+            return_annotation = dict(zip(keys, types, strict=True))
+            _apply_return_annotation(wrapper_dict_output, func, return_annotation)
 
         return wrapper_dict_output
 
@@ -119,7 +123,7 @@ def dict_output[**P, T](
 def _frozendict_output[**P, T](
     func: Callable[P, tuple[T, ...]],
     *,
-    keys: Sequence[str],
+    keys: tuple[str, ...],
     set_annotations: bool = False,
 ) -> Callable[P, frozendict[str, T]]:
     """Convert tuple output to `frozendict` output."""
@@ -132,30 +136,26 @@ def _frozendict_output[**P, T](
         return frozendict(zip(keys, raw, strict=True))
 
     if set_annotations:
-        annotations = get_annotations(func)
-        if "return" in annotations:
-            tuple_of_types = cast("tuple[str, ...]", annotations["return"])
-            return_annotation = frozendict(zip(keys, tuple_of_types, strict=True))
-            _apply_return_annotation(wrapper_frozendict_output, func, return_annotation)
+        types = _get_types_of_outputs(func)
+        return_annotation = frozendict(zip(keys, types, strict=True))
+        _apply_return_annotation(wrapper_frozendict_output, func, return_annotation)
 
     return wrapper_frozendict_output
 
 
 def list_output[**P, T](
     func: Callable[P, tuple[T, ...]], *, set_annotations: bool = False
-) -> Callable[P, list[T]]:
+) -> Callable[P, list[T]]:  # noqa: IMM001 - `return_type="list"` gives a list
     """Convert tuple output to list output."""
 
     @functools.wraps(func)
-    def wrapper_list_output(*args: P.args, **kwargs: P.kwargs) -> list[T]:
+    def wrapper_list_output(*args: P.args, **kwargs: P.kwargs) -> list[T]:  # noqa: IMM001 - `return_type="list"` gives a list
         raw = func(*args, **kwargs)
         return list(raw)
 
     if set_annotations:
-        annotations = get_annotations(func)
-        if "return" in annotations:
-            tuple_of_types = cast("tuple[str, ...]", annotations["return"])
-            _apply_return_annotation(wrapper_list_output, func, list(tuple_of_types))
+        return_annotation = list(_get_types_of_outputs(func))
+        _apply_return_annotation(wrapper_list_output, func, return_annotation)
 
     return wrapper_list_output
 

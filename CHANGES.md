@@ -4,6 +4,12 @@ This is a record of all past dags releases and what went into them in reverse
 chronological order. We follow [semantic versioning](https://semver.org/) and all
 releases are available on [conda-forge](https://anaconda.org/conda-forge/dags).
 
+## Unreleased
+
+- Parameters that take a set of names also accept a frozenset in their annotations, and
+  the types in `dags.tree.typing` are `type` statements, so that runtime type checkers
+  can resolve them (:ghuser:`hmgaudecker`).
+
 ## 0.8.0
 
 - :gh:`95` Add `return_immutables` to the functions that build containers, returning a

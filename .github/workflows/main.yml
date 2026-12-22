@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # `.ai-instructions` carries the dead-code script.
+          # `.ai-instructions` carries the scripts of the local hooks.
           submodules: true
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
@@ -70,4 +70,10 @@ jobs:
         shell: bash -el {0}
       - name: Check for unused code
         run: pixi run --locked -e py314 prek run dead-code --all-files
+        shell: bash -el {0}
+      - name: Check for imprecise annotations
+        run: pixi run --locked -e py314 prek run precise-annotations --all-files
+        shell: bash -el {0}
+      - name: Check for mutable values and changes to existing objects
+        run: pixi run --locked -e py314 prek run immutability --all-files
         shell: bash -el {0}

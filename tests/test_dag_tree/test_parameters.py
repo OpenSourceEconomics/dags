@@ -1,6 +1,7 @@
 """Tests for parameters handling in dag_tree."""
 
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -13,7 +14,6 @@ from dags.tree.dag_tree import (
     get_functions_without_tree_logic,
 )
 from dags.tree.typing import (
-    Callable,
     NestedFunctionDict,
     NestedInputStructureDict,
 )
@@ -34,15 +34,19 @@ def h(a, b__c):
 @pytest.mark.parametrize(
     ("functions", "top_level_inputs", "expected"),
     [
-        ({"a": lambda a: a}, {"b"}, {"a", "b"}),
-        ({"a": lambda a: a}, set(), {"a"}),
-        ({"b": {"a": lambda a: a}}, set(), {"b"}),
-        ({"b": {"a": lambda a: a}, "c": lambda c: c}, {"a"}, {"a", "b", "c"}),
+        ({"a": lambda a: a}, frozenset({"b"}), {"a", "b"}),
+        ({"a": lambda a: a}, frozenset(), {"a"}),
+        ({"b": {"a": lambda a: a}}, frozenset(), {"b"}),
+        (
+            {"b": {"a": lambda a: a}, "c": lambda c: c},
+            frozenset({"a"}),
+            {"a", "b", "c"},
+        ),
     ],
 )
 def test_get_top_level_namespace_initial(
     functions: NestedFunctionDict,
-    top_level_inputs: set[str],
+    top_level_inputs: frozenset[str],
     expected: set[str],
 ) -> None:
     assert (
@@ -65,37 +69,37 @@ def test_get_top_level_namespace_initial(
         (
             f,
             "",
-            {"f"},
+            frozenset({"f"}),
             {},
         ),
         (
             f,
             ("n",),
-            {"n", "a"},
+            frozenset({"n", "a"}),
             {},
         ),
         (
             g,
             (),
-            {"g", "a", "b", "c"},
+            frozenset({"g", "a", "b", "c"}),
             {"a": "a", "b": "b", "c": "c"},
         ),
         (
             g,
             ("n",),
-            {"n", "a"},
+            frozenset({"n", "a"}),
             {"a": "a", "b": "n__b", "c": "n__c"},
         ),
         (
             h,
             ("n",),
-            {"n", "a"},
+            frozenset({"n", "a"}),
             {"a": "a", "b__c": "n__b__c"},
         ),
         (
             h,
             ("n",),
-            {"n"},
+            frozenset({"n"}),
             {"a": "n__a", "b__c": "n__b__c"},
         ),
     ],
@@ -103,7 +107,7 @@ def test_get_top_level_namespace_initial(
 def test_create_parameter_name_mapper(
     func: Callable[..., Any],
     current_namespace: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: frozenset[str],
     expected: dict[str, str],
 ) -> None:
     assert (
@@ -119,16 +123,16 @@ def test_create_parameter_name_mapper(
 @pytest.mark.parametrize(
     ("parameter_name", "current_namespace", "top_level_namespace", "expected"),
     [
-        ("x", (), set(), ("x",)),
-        ("x", ("n",), {"n"}, ("n", "x")),
-        ("x", ("n",), {"n", "x"}, ("x",)),
-        ("n__x", ("n",), {"n"}, ("n", "x")),
+        ("x", (), frozenset(), ("x",)),
+        ("x", ("n",), frozenset({"n"}), ("n", "x")),
+        ("x", ("n",), frozenset({"n", "x"}), ("x",)),
+        ("n__x", ("n",), frozenset({"n"}), ("n", "x")),
     ],
 )
 def test_link_parameter_to_function_or_input(
     parameter_name: str,
     current_namespace: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: frozenset[str],
     expected: tuple[str, ...],
 ) -> None:
     assert (
