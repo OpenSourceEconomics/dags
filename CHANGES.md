@@ -6,7 +6,7 @@ releases are available on [conda-forge](https://anaconda.org/conda-forge/dags).
 
 ## Unreleased
 
-- Parameters that take a set of names also accept a frozenset in their annotations, and
+- :gh:`97` Parameters that take a set of names also accept a frozenset in their annotations, and
   the types in `dags.tree.typing` are `type` statements, so that runtime type checkers
   can resolve them (:ghuser:`hmgaudecker`).
 
