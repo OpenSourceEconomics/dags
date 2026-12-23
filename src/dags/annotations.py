@@ -2,9 +2,18 @@
 
 import functools
 import inspect
+import operator
 from collections.abc import Mapping
-from types import MappingProxyType
-from typing import Literal, overload
+from types import MappingProxyType, UnionType
+from typing import (
+    Literal,
+    TypeAliasType,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+    overload,
+)
 
 from dags._immutables import fail_if_immutables_unavailable, frozendict
 from dags._typing import Annotation, UserFunction
@@ -156,8 +165,14 @@ def ensure_annotations_are_strings(
 
 @overload
 def ensure_annotations_are_strings(
+    annotations: dict[str, Annotation],  # noqa: IMM001 - a dict as input gives a dict
+) -> dict[str, str]: ...  # noqa: IMM001 - a dict as input gives a dict
+
+
+@overload
+def ensure_annotations_are_strings(
     annotations: Mapping[str, Annotation],
-) -> dict[str, str]: ...  # noqa: IMM001 - a `frozendict` as input gives a `frozendict`
+) -> dict[str, str] | frozendict[str, str]: ...  # noqa: IMM001 - a `frozendict` as input gives a `frozendict`
 
 
 def ensure_annotations_are_strings(
@@ -167,7 +182,8 @@ def ensure_annotations_are_strings(
 
     In Python 3.14+, annotations may be evaluated at runtime rather than stored
     as strings. This function converts any non-string annotations to their string
-    representation.
+    representation. `type` aliases get the representation of the type they stand for,
+    so that equivalent annotations compare equal.
 
     Args:
         annotations: Dictionary of annotation names to their values.
@@ -185,7 +201,63 @@ def ensure_annotations_are_strings(
 
 
 def _get_str_repr(obj: Annotation) -> str:
-    return getattr(obj, "__name__", str(obj))
+    expanded = _expand_aliases(obj, enclosing=frozenset())
+    return getattr(expanded, "__name__", str(expanded))
+
+
+def _expand_aliases(
+    annotation: Annotation, *, enclosing: frozenset[TypeAliasType]
+) -> Annotation:
+    """Replace `type` aliases in an annotation by the types they stand for.
+
+    Args:
+        annotation: The annotation to expand.
+        enclosing: The aliases being expanded. They stay as they are inside their
+            own definition, which ends the expansion of recursive aliases.
+
+    Returns:
+    -------
+        The annotation without aliases, except for recursive ones and those whose
+        definition uses a name that is not available at runtime.
+
+    """
+    if isinstance(annotation, list):  # The parameters of a `Callable`
+        return [_expand_aliases(a, enclosing=enclosing) for a in annotation]
+
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    expanded_args = tuple(_expand_aliases(a, enclosing=enclosing) for a in args)
+
+    alias = annotation if isinstance(annotation, TypeAliasType) else origin
+    if isinstance(alias, TypeAliasType) and alias not in enclosing:
+        try:
+            definition = _get_definition(alias, expanded_args)
+        except NameError:
+            return annotation
+        return _expand_aliases(definition, enclosing=enclosing | {alias})
+
+    if isinstance(alias, TypeAliasType) or expanded_args == args:
+        return annotation
+    if origin in (Union, UnionType):
+        return functools.reduce(operator.or_, expanded_args)
+    return origin[expanded_args]
+
+
+def _get_definition(alias: TypeAliasType, args: tuple[Annotation, ...]) -> Annotation:
+    """Get the type an alias stands for, with `args` in place of its parameters."""
+    definition = alias.__value__
+    arguments = dict(zip(alias.__type_params__, args, strict=False))
+    if isinstance(definition, TypeVar):
+        return arguments.get(definition, definition)
+    parameters = getattr(definition, "__parameters__", ())
+    if not arguments or not parameters:
+        return definition
+    filled = definition[tuple(arguments.get(p, p) for p in parameters)]
+    if get_origin(filled) is Union:
+        # Before Python 3.14, `T | None` gives an `Optional`, not a union like
+        # `int | None`.
+        return functools.reduce(operator.or_, get_args(filled))
+    return filled
 
 
 def _has_args_kwargs_annotation_mismatch(

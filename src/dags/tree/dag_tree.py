@@ -119,7 +119,7 @@ def create_tree_with_input_types(
     )[0]
     if return_immutables:
         return unflatten_from_qnames(frozendict(args))
-    return unflatten_from_qnames(dict(args))
+    return unflatten_from_qnames(args)
 
 
 def create_dag_tree(

@@ -5,6 +5,7 @@ are given: a `frozendict` in gives a `frozendict` (or a tuple of keys) out, any
 other mapping gives a dict (or a list of keys), as it always has.
 """
 
+from collections.abc import Mapping
 from typing import overload
 
 import flatten_dict as fd
@@ -107,11 +108,13 @@ def unflatten_from_qnames(
 
 
 @overload
-def unflatten_from_qnames(flat_qnames: FlatQNameDict) -> NestedStructureDict: ...
+def unflatten_from_qnames(
+    flat_qnames: Mapping[str, UserValue],
+) -> NestedStructureDict: ...
 
 
 def unflatten_from_qnames(
-    flat_qnames: FlatQNameDict | frozendict[str, UserValue],
+    flat_qnames: Mapping[str, UserValue],
 ) -> NestedStructureDict:
     """Return a nested dictionary from a flat dictionary with qualified names as keys.
 
@@ -190,12 +193,12 @@ def unflatten_from_tree_paths(
 
 @overload
 def unflatten_from_tree_paths(
-    flat_tree_paths: FlatTreePathDict,
+    flat_tree_paths: Mapping[tuple[str, ...], UserValue],
 ) -> NestedStructureDict: ...
 
 
 def unflatten_from_tree_paths(
-    flat_tree_paths: FlatTreePathDict | frozendict[tuple[str, ...], UserValue],
+    flat_tree_paths: Mapping[tuple[str, ...], UserValue],
 ) -> NestedStructureDict:
     """Return a nested dictionary from a flat dictionary with tree paths as keys.
 
