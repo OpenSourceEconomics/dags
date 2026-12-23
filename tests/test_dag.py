@@ -574,3 +574,20 @@ def test_aggregator_exception_in_get_annotations() -> None:
         set_annotations=True,
     )
     assert result() == 3
+
+
+def test_concatenate_functions_reads_custom_dict_through_its_items() -> None:
+    """A dict subclass may hand out other functions than those it stores."""
+
+    def stored(x):
+        return x
+
+    def handed_out(x):
+        return 2 * x
+
+    class Replacing(dict[str, Any]):
+        def items(self):
+            return {"f": handed_out}.items()
+
+    func = concatenate_functions(Replacing(f=stored), "f")
+    assert func(x=1) == 2

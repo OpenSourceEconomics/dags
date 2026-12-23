@@ -5,11 +5,13 @@ import inspect
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, cast, overload
+from types import MappingProxyType
+from typing import Literal, cast, overload
 
 import networkx as nx
 
 from dags._immutables import fail_if_immutables_unavailable, frozendict
+from dags._typing import Dag, SortKey, UserFunction, UserValue
 from dags.annotations import (
     ensure_annotations_are_strings,
     get_annotations,
@@ -66,26 +68,26 @@ class FunctionExecutionInfo:
     """
 
     name: str
-    func: Callable[..., Any]
+    func: UserFunction
     verify_annotations: bool = False
 
     @functools.cached_property
-    def annotations(self) -> dict[str, str]:
+    def annotations(self) -> MappingProxyType[str, str]:
         """The annotations of the function."""
-        raw_annotations = get_annotations(self.func)
+        annotations = get_annotations(self.func)
         if self.verify_annotations:
-            return ensure_annotations_are_strings(raw_annotations)
-        return raw_annotations
+            annotations = ensure_annotations_are_strings(annotations)
+        return MappingProxyType(annotations)
 
-    @property
-    def arguments(self) -> list[str]:
+    @functools.cached_property
+    def arguments(self) -> tuple[str, ...]:
         """The names of the arguments of the function."""
-        return [k for k in self.annotations if k != "return"]
+        return tuple(k for k in self.annotations if k != "return")
 
     @property
-    def argument_annotations(self) -> dict[str, str]:
+    def argument_annotations(self) -> MappingProxyType[str, str]:
         """The argument annotations of the function."""
-        return {arg: self.annotations[arg] for arg in self.arguments}
+        return MappingProxyType({arg: self.annotations[arg] for arg in self.arguments})
 
     @property
     def return_annotation(self) -> str:
@@ -95,81 +97,81 @@ class FunctionExecutionInfo:
 
 @overload
 def concatenate_functions[T](
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str,
     *,
-    dag: nx.DiGraph | None = None,
+    dag: Dag | None = None,
     return_type: Literal["tuple", "list", "dict"] = "tuple",
     aggregator: Callable[[T, T], T] | None = None,
     aggregator_return_type: str | None = None,
     enforce_signature: bool = True,
     set_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
+    lexsort_key: SortKey | None = None,
     return_immutables: bool = False,
-) -> Callable[..., Any]: ...
+) -> UserFunction: ...
 
 
 @overload
 def concatenate_functions(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: Sequence[str] | None = None,
     *,
-    dag: nx.DiGraph | None = None,
+    dag: Dag | None = None,
     return_type: Literal["dict"],
     aggregator: None = None,
     aggregator_return_type: str | None = None,
     enforce_signature: bool = True,
     set_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
+    lexsort_key: SortKey | None = None,
     return_immutables: Literal[True],
-) -> Callable[..., frozendict[str, Any]]: ...
+) -> Callable[..., frozendict[str, UserValue]]: ...
 
 
 @overload
 def concatenate_functions(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: Sequence[str] | None = None,
     *,
-    dag: nx.DiGraph | None = None,
+    dag: Dag | None = None,
     return_type: Literal["tuple", "list"] = "tuple",
     aggregator: None = None,
     aggregator_return_type: str | None = None,
     enforce_signature: bool = True,
     set_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
+    lexsort_key: SortKey | None = None,
     return_immutables: Literal[True],
-) -> Callable[..., tuple[Any, ...]]: ...
+) -> Callable[..., tuple[UserValue, ...]]: ...
 
 
 @overload
 def concatenate_functions[T](
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None = None,
     *,
-    dag: nx.DiGraph | None = None,
+    dag: Dag | None = None,
     return_type: Literal["tuple", "list", "dict"] = "tuple",
     aggregator: Callable[[T, T], T] | None = None,
     aggregator_return_type: str | None = None,
     enforce_signature: bool = True,
     set_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
+    lexsort_key: SortKey | None = None,
     return_immutables: bool = False,
-) -> Callable[..., Any]: ...
+) -> UserFunction: ...
 
 
 def concatenate_functions[T](  # noqa: PLR0913
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None = None,
     *,
-    dag: nx.DiGraph | None = None,
+    dag: Dag | None = None,
     return_type: Literal["tuple", "list", "dict"] = "tuple",
     aggregator: Callable[[T, T], T] | None = None,
     aggregator_return_type: str | None = None,
     enforce_signature: bool = True,
     set_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
+    lexsort_key: SortKey | None = None,
     return_immutables: bool = False,
-) -> Callable[..., Any]:
+) -> UserFunction:
     """Combine functions to one function that generates targets.
 
     Functions can depend on the output of other functions as inputs, as long as the
@@ -240,11 +242,17 @@ def concatenate_functions[T](  # noqa: PLR0913
         # Create the DAG.
         dag = create_dag(functions=functions, targets=targets)
 
+    _functions, _targets = harmonize_and_check_functions_and_targets(
+        functions,
+        targets,
+    )
+
     # Build combined function.
     return _create_combined_function_from_dag(
         dag=dag,
-        functions=functions,
-        targets=targets,
+        functions=_functions,
+        targets=_targets,
+        has_single_target=isinstance(targets, str),
         return_type=return_type,
         aggregator=aggregator,
         aggregator_return_type=aggregator_return_type,
@@ -256,9 +264,9 @@ def concatenate_functions[T](  # noqa: PLR0913
 
 
 def create_dag(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None,
-) -> nx.DiGraph:
+) -> Dag:
     """Build a directed acyclic graph (DAG) from functions.
 
     Functions can depend on the output of other functions as inputs, as long as the
@@ -296,18 +304,19 @@ def create_dag(
 
 
 def _create_combined_function_from_dag[T](  # noqa: PLR0913
-    dag: nx.DiGraph,
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
-    targets: str | Sequence[str] | None,
+    dag: Dag,
+    functions: MappingProxyType[str, UserFunction],
+    targets: tuple[str, ...],
     return_type: Literal["tuple", "list", "dict"] = "tuple",
     aggregator: Callable[[T, T], T] | None = None,
     aggregator_return_type: str | None = None,
     *,
+    has_single_target: bool,
     enforce_signature: bool = True,
     set_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
+    lexsort_key: SortKey | None = None,
     return_immutables: bool = False,
-) -> Callable[..., Any]:
+) -> UserFunction:
     """Create combined function which allows executing a DAG in one function call.
 
     The arguments of the combined function are all arguments of relevant functions that
@@ -315,18 +324,16 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
 
     Args:
         dag (networkx.DiGraph): a DAG of functions
-        functions (dict or list): Dict or list of functions. If a list, the function
-            name is inferred from the __name__ attribute of the entries. If a dict, the
-            name of the function is set to the dictionary key.
-        targets (str or list or None): Name of the function that produces the target or
-            list of such function names. If the value is `None`, all variables are
-            returned.
+        functions (mapping): The functions by name.
+        targets (tuple): Names of the functions that produce the targets.
         return_type (str): One of "tuple", "list", "dict". This is ignored if the
             targets are a single string or if an aggregator is provided.
         aggregator (callable or None): Binary reduction function that is used to
             aggregate the targets into a single target.
         aggregator_return_type (str or None): The return type annotation for the
             aggregated result. Only used when an aggregator is provided.
+        has_single_target (bool): If True, return the value of the only target itself
+            instead of a container.
         enforce_signature (bool): If True, the signature of the concatenated function
             is enforced. Otherwise it is only provided for introspection purposes.
             Enforcing the signature has a small runtime overhead.
@@ -359,15 +366,9 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
             incompatible annotations in the DAG's components.
 
     """
-    # Harmonize and check arguments.
-    _functions, _targets = harmonize_and_check_functions_and_targets(
-        functions,
-        targets,
-    )
-
-    _arglist = create_arguments_of_concatenated_function(_functions, dag)
+    _arglist = create_arguments_of_concatenated_function(functions, dag)
     _exec_info = create_execution_info(
-        _functions, dag, verify_annotations=set_annotations, lexsort_key=lexsort_key
+        functions, dag, verify_annotations=set_annotations, lexsort_key=lexsort_key
     )
 
     # Create the concatenated function that returns all requested targets as a tuple.
@@ -376,20 +377,20 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
     _concatenated = _create_concatenated_function(
         _exec_info,
         _arglist,
-        _targets,
+        targets,
         enforce_signature=enforce_signature,
         set_annotations=set_annotations,
     )
 
     # Update the actual return type, as well as the return annotation of the
     # concatenated function.
-    out: Callable[..., Any]
-    if isinstance(targets, str) or (aggregator is not None and len(_targets) == 1):
+    out: UserFunction
+    if has_single_target or (aggregator is not None and len(targets) == 1):
         out = single_output(func=_concatenated, set_annotations=set_annotations)
     elif aggregator is not None:
         inferred_return_type: str | None = None
         if set_annotations:
-            target_types = tuple(_exec_info[t].return_annotation for t in _targets)
+            target_types = tuple(_exec_info[t].return_annotation for t in targets)
             inferred_return_type = _infer_aggregator_return_type(
                 aggregator=aggregator,
                 explicit_type=aggregator_return_type,
@@ -414,23 +415,23 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
         out = _concatenated
     elif return_type == "list":
         out = cast(
-            "Callable[..., Any]",
+            "UserFunction",
             list_output(func=_concatenated, set_annotations=set_annotations),
         )
     elif return_type == "tuple":
         out = _concatenated
     elif return_type == "dict" and return_immutables:
         out = cast(
-            "Callable[..., Any]",
+            "UserFunction",
             _frozendict_output(
-                func=_concatenated, keys=_targets, set_annotations=set_annotations
+                func=_concatenated, keys=targets, set_annotations=set_annotations
             ),
         )
     elif return_type == "dict":
         out = cast(
-            "Callable[..., Any]",
+            "UserFunction",
             dict_output(
-                func=_concatenated, keys=_targets, set_annotations=set_annotations
+                func=_concatenated, keys=targets, set_annotations=set_annotations
             ),
         )
     else:
@@ -445,17 +446,17 @@ def _create_combined_function_from_dag[T](  # noqa: PLR0913
 
 @overload
 def get_ancestors(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None,
     *,
     include_targets: bool = False,
     return_immutables: Literal[False] = False,
-) -> set[str]: ...
+) -> set[str]: ...  # noqa: IMM001 - mutable unless `return_immutables` is set
 
 
 @overload
 def get_ancestors(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None,
     *,
     include_targets: bool = False,
@@ -464,12 +465,12 @@ def get_ancestors(
 
 
 def get_ancestors(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None,
     *,
     include_targets: bool = False,
     return_immutables: bool = False,
-) -> set[str] | frozenset[str]:
+) -> set[str] | frozenset[str]:  # noqa: IMM001 - mutable unless `return_immutables` is set
     """Build a DAG and extract all ancestors of targets.
 
     Args:
@@ -509,9 +510,9 @@ def get_ancestors(
 
 
 def harmonize_and_check_functions_and_targets(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],
     targets: str | Sequence[str] | None,
-) -> tuple[dict[str, Callable[..., Any]], list[str]]:
+) -> tuple[MappingProxyType[str, UserFunction], tuple[str, ...]]:
     """Harmonize the type of specified functions and targets and do some checks.
 
     Args:
@@ -528,7 +529,7 @@ def harmonize_and_check_functions_and_targets(
 
     """
     functions_harmonized = _harmonize_functions(functions)
-    targets_harmonized = _harmonize_targets(targets, list(functions_harmonized))
+    targets_harmonized = _harmonize_targets(targets, tuple(functions_harmonized))
     _fail_if_targets_have_wrong_types(targets_harmonized)
     _fail_if_functions_are_missing(functions_harmonized, targets_harmonized)
 
@@ -536,26 +537,29 @@ def harmonize_and_check_functions_and_targets(
 
 
 def _harmonize_functions(
-    functions: Mapping[str, Callable[..., Any]] | Sequence[Callable[..., Any]],
-) -> dict[str, Callable[..., Any]]:
+    functions: Mapping[str, UserFunction] | Sequence[UserFunction],  # noqa: IMM001 - turns what users pass into an immutable mapping
+) -> MappingProxyType[str, UserFunction]:
     if isinstance(functions, Mapping):
-        return {k: v for k, v in functions.items()}  # noqa: C416
-    return {func.__name__: func for func in functions}  # ty: ignore[missing-attribute]
+        # `dict(functions)` would ignore the `items` of a custom dict.
+        return MappingProxyType(dict(functions.items()))
+    return MappingProxyType(
+        {func.__name__: func for func in functions}  # ty: ignore[missing-attribute]
+    )
 
 
 def _harmonize_targets(
-    targets: str | Sequence[str] | None,
-    function_names: list[str],
-) -> list[str]:
+    targets: str | Sequence[str] | None,  # noqa: IMM001 - turns what users pass into a tuple
+    function_names: tuple[str, ...],
+) -> tuple[str, ...]:
     if targets is None:
         return function_names
     if isinstance(targets, str):
-        return [targets]
-    return list(targets)
+        return (targets,)
+    return tuple(targets)
 
 
 def _fail_if_targets_have_wrong_types(
-    targets: list[str],
+    targets: tuple[str, ...],
 ) -> None:
     not_strings = [target for target in targets if not isinstance(target, str)]
     if not_strings:
@@ -564,28 +568,28 @@ def _fail_if_targets_have_wrong_types(
 
 
 def _fail_if_functions_are_missing(
-    functions: dict[str, Callable[..., Any]],
-    targets: list[str],
+    functions: MappingProxyType[str, UserFunction],
+    targets: tuple[str, ...],
 ) -> None:
     targets_not_in_functions = set(targets) - set(functions)
     if targets_not_in_functions:
-        formatted = format_list_linewise(list(targets_not_in_functions))
+        formatted = format_list_linewise(tuple(targets_not_in_functions))
         msg = f"The following targets have no corresponding function:\n{formatted}"
         raise MissingFunctionsError(msg)
 
 
-def _fail_if_dag_contains_cycle(dag: nx.DiGraph) -> None:
+def _fail_if_dag_contains_cycle(dag: Dag) -> None:
     """Check for cycles in DAG."""
     cycles = list(nx.simple_cycles(dag))
     if len(cycles) > 0:
-        formatted = format_list_linewise(cycles)
+        formatted = format_list_linewise(tuple(str(cycle) for cycle in cycles))
         msg = f"The DAG contains one or more cycles:\n{formatted}"
         raise CyclicDependencyError(msg)
 
 
 def _create_complete_dag(
-    functions: dict[str, Callable[..., Any]],
-) -> nx.DiGraph:
+    functions: MappingProxyType[str, UserFunction],
+) -> Dag:
     """Create the complete DAG.
 
     This DAG is constructed from all functions and not pruned by specified root nodes or
@@ -606,9 +610,9 @@ def _create_complete_dag(
 
 
 def _limit_dag_to_targets_and_their_ancestors(
-    dag: nx.DiGraph,
-    targets: list[str],
-) -> nx.DiGraph:
+    dag: Dag,
+    targets: tuple[str, ...],
+) -> Dag:
     """Limit DAG to targets and their ancestors.
 
     Args:
@@ -633,9 +637,9 @@ def _limit_dag_to_targets_and_their_ancestors(
 
 
 def create_arguments_of_concatenated_function(
-    functions: dict[str, Callable[..., Any]],
-    dag: nx.DiGraph,
-) -> list[str]:
+    functions: MappingProxyType[str, UserFunction],
+    dag: Dag,
+) -> tuple[str, ...]:
     """Create the signature of the concatenated function.
 
     Args:
@@ -644,21 +648,21 @@ def create_arguments_of_concatenated_function(
 
     Returns:
     -------
-        list: The arguments of the concatenated function.
+        tuple: The arguments of the concatenated function.
 
     """
     function_names = set(functions)
     all_nodes = set(dag.nodes)
-    return sorted(all_nodes - function_names)
+    return tuple(sorted(all_nodes - function_names))
 
 
 def create_execution_info(
-    functions: dict[str, Callable[..., Any]],
-    dag: nx.DiGraph,
+    functions: MappingProxyType[str, UserFunction],
+    dag: Dag,
     *,
     verify_annotations: bool = False,
-    lexsort_key: Callable[[str], Any] | None = None,
-) -> dict[str, FunctionExecutionInfo]:
+    lexsort_key: SortKey | None = None,
+) -> MappingProxyType[str, FunctionExecutionInfo]:
     """Create a dictionary with all information needed to execute relevant functions.
 
     Args:
@@ -671,7 +675,7 @@ def create_execution_info(
 
     Returns:
     -------
-        dict: Dictionary with functions and their arguments for each node in the DAG.
+        mapping: The functions and their arguments for each node in the DAG.
             The functions are already in topological_sort order.
 
     Raises:
@@ -688,17 +692,17 @@ def create_execution_info(
                 func=functions[node],
                 verify_annotations=verify_annotations,
             )
-    return out
+    return MappingProxyType(out)
 
 
 def _create_concatenated_function(
-    execution_info: dict[str, FunctionExecutionInfo],
-    arglist: list[str],
-    targets: list[str],
+    execution_info: MappingProxyType[str, FunctionExecutionInfo],
+    arglist: tuple[str, ...],
+    targets: tuple[str, ...],
     *,
     enforce_signature: bool,
     set_annotations: bool,
-) -> Callable[..., tuple[Any, ...]]:
+) -> Callable[..., tuple[UserValue, ...]]:
     """Create a concatenated function object with correct signature.
 
     Args:
@@ -726,7 +730,7 @@ def _create_concatenated_function(
         The concatenated function
 
     """
-    args: list[str] | dict[str, str]
+    args: tuple[str, ...] | MappingProxyType[str, str]
     return_annotation: type[inspect._empty] | tuple[str, ...]
 
     if set_annotations:
@@ -739,7 +743,7 @@ def _create_concatenated_function(
         args = arglist
         return_annotation = inspect.Parameter.empty
 
-    def concatenated(*args: Any, **kwargs: Any) -> tuple[Any, ...]:
+    def concatenated(*args: UserValue, **kwargs: UserValue) -> tuple[UserValue, ...]:
         results = {**dict(zip(arglist, args, strict=False)), **kwargs}
         for name, info in execution_info.items():
             func_kwargs = {arg: results[arg] for arg in info.arguments}
@@ -805,10 +809,10 @@ def _infer_aggregator_return_type[T](
 
 
 def get_annotations_from_execution_info(
-    execution_info: dict[str, FunctionExecutionInfo],
-    arglist: list[str],
-    targets: list[str],
-) -> tuple[dict[str, str], tuple[str, ...]]:
+    execution_info: MappingProxyType[str, FunctionExecutionInfo],
+    arglist: tuple[str, ...],
+    targets: tuple[str, ...],
+) -> tuple[MappingProxyType[str, str], tuple[str, ...]]:
     """Get the (argument and return) annotations of the concatenated function.
 
     Args:
@@ -819,7 +823,7 @@ def get_annotations_from_execution_info(
 
     Returns:
     -------
-        - Dictionary with argument names as keys and their expected types in string
+        - Mapping with argument names as keys and their expected types in string
           format as values.
         - The expected type of the return value as a string.
 
@@ -874,6 +878,6 @@ def get_annotations_from_execution_info(
             "The following type annotations are inconsistent:\n" + "\n".join(errors)
         )
 
-    args_annotations = {arg: types[arg] for arg in arglist}
+    args_annotations = MappingProxyType({arg: types[arg] for arg in arglist})
     return_annotation = tuple(types[target] for target in targets)
     return args_annotations, return_annotation

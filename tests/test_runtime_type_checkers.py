@@ -26,10 +26,17 @@ from typing import Any
 
 import pytest
 from beartype import BeartypeConf, BeartypeStrategy, beartype
+from beartype.roar import BeartypeCallHintViolation
 
 from dags.dag import concatenate_functions
 from dags.output import aggregated_output, dict_output, list_output, single_output
 from dags.signature import rename_arguments, with_signature
+from dags.tree import (
+    create_tree_with_input_types,
+    flatten_to_qnames,
+    get_functions_without_tree_logic,
+)
+from dags.tree.typing import NestedInputStructureDict, NestedTargetDict
 
 # Representative of pylcm's perimeter setup: full O(n) container validation and
 # the PEP-484 numeric tower. The forwarder-shape invariant is conf-independent,
@@ -150,3 +157,53 @@ def test_beartype_does_not_enforce_user_signature_on_concatenated_function(
     )
     checked = beartype(conf=_CONF)(concatenated)
     checked(x=1.5, y=2.0)
+
+
+def test_beartype_resolves_the_nested_types_of_tree_functions() -> None:
+    """Runtime type checkers can resolve the recursive types in `dags.tree.typing`."""
+    checked = beartype(conf=_CONF)(flatten_to_qnames)
+    assert checked({"a": {"b": 1}}) == {"a__b": 1}
+
+
+def _nest(leaf: object, depth: int) -> dict[str, Any]:
+    tree: dict[str, Any] = {"leaf": leaf}
+    for level in range(depth - 1, 0, -1):
+        tree = {f"n{level}": tree}
+    return tree
+
+
+@pytest.mark.parametrize("depth", [1, 2, 3, 4, 6])
+def test_beartype_accepts_deep_trees_of_functions(depth: int) -> None:
+    """The leaves of `NestedFunctionDict` are constrained at any depth."""
+    checked = beartype(conf=_CONF)(get_functions_without_tree_logic)
+    result = checked(_nest(_root, depth), frozenset({"n1"}))
+    assert [func(2) for func in result.values()] == [4]
+
+
+@pytest.mark.parametrize("depth", [1, 2, 3, 4, 6])
+@pytest.mark.parametrize("leaf", ["float", None])
+@pytest.mark.parametrize("alias", [NestedTargetDict, NestedInputStructureDict])
+def test_beartype_accepts_deep_trees_of_strings(
+    alias: Any, leaf: str | None, depth: int
+) -> None:
+    """The leaves of these types are strings or None at any depth."""
+
+    @beartype(conf=_CONF)
+    def identity(tree: alias) -> alias:
+        return tree
+
+    tree = _nest(leaf, depth)
+    assert identity(tree) is tree
+
+
+def test_beartype_accepts_deep_targets_of_tree_functions() -> None:
+    checked = beartype(conf=_CONF)(create_tree_with_input_types)
+    result = checked(functions=_nest(_root, 3), targets=_nest(None, 3))
+    assert result == {"n1": {"n2": {"x": "int"}}}
+
+
+@pytest.mark.parametrize("depth", [1, 2])
+def test_beartype_rejects_wrong_leaves_of_function_trees(depth: int) -> None:
+    checked = beartype(conf=_CONF)(get_functions_without_tree_logic)
+    with pytest.raises(BeartypeCallHintViolation):
+        checked(_nest("not a function", depth), frozenset({"n1"}))

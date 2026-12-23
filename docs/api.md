@@ -167,6 +167,28 @@ Two things to keep in mind:
 
 ______________________________________________________________________
 
+## Tree Types
+
+`dags.tree.typing` has the types that the tree functions use in their signatures. The
+nested ones are mappings from strings to leaves or to further mappings of the same kind:
+
+| Type                                                         | Leaves          |
+| ------------------------------------------------------------ | --------------- |
+| `NestedStructureDict`, `NestedInputDict`, `NestedOutputDict` | any value       |
+| `NestedFunctionDict`                                         | functions       |
+| `NestedInputStructureDict`, `NestedTargetDict`               | strings or None |
+
+Static type checkers check the leaves at every level. Runtime type checkers such as
+beartype check them on the first two levels only: below that, they accept any mapping. A
+wrong leaf further down, such as a string in a tree of functions, is not reported.
+
+With `set_annotations=True`, these aliases count as the types they stand for, so an
+argument annotated with `NestedInputDict` accepts the result of a function that returns
+a `NestedOutputDict`. Your own `type` aliases are compared by name: two aliases for
+`float` do not match, which lets you tell apart what a variable is for.
+
+______________________________________________________________________
+
 ## Tree Utilities
 
 All tree symbols are available from `dags.tree`.
@@ -218,7 +240,7 @@ ______________________________________________________________________
 ### `dags.tree.unflatten_from_qnames`
 
 ```python
-unflatten_from_qnames(flat_qnames: FlatQNameDict) -> NestedStructureDict
+unflatten_from_qnames(flat_qnames: Mapping[str, Any]) -> NestedStructureDict
 ```
 
 Restore a nested dict from a flat dict with qualified name keys.
@@ -242,7 +264,9 @@ ______________________________________________________________________
 ### `dags.tree.unflatten_from_tree_paths`
 
 ```python
-unflatten_from_tree_paths(flat_tree_paths: FlatTreePathDict) -> NestedStructureDict
+unflatten_from_tree_paths(
+    flat_tree_paths: Mapping[tuple[str, ...], Any],
+) -> NestedStructureDict
 ```
 
 Restore a nested dict from a flat dict with tuple keys.
@@ -319,7 +343,7 @@ ______________________________________________________________________
 create_tree_with_input_types(
     functions: NestedFunctionDict,
     targets: NestedTargetDict | None = None,
-    top_level_inputs: set[str] | Sequence[str] = (),
+    top_level_inputs: AbstractSet[str] | Sequence[str] = (),
     *,
     return_immutables: bool = False,
 ) -> NestedInputStructureDict
@@ -338,7 +362,7 @@ ______________________________________________________________________
 ```python
 get_functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: bool = False,
 ) -> QNameFunctionDict | frozendict[str, Callable]
@@ -357,7 +381,7 @@ ______________________________________________________________________
 get_one_function_without_tree_logic(
     function: Callable,
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
 ) -> Callable
 ```
 
@@ -381,7 +405,7 @@ fail_if_paths_are_invalid(
     data_tree: NestedStructureDict | None = None,
     input_structure: NestedInputDict | None = None,
     targets: NestedTargetDict | None = None,
-    top_level_namespace: set[str] | Sequence[str] = (),
+    top_level_namespace: AbstractSet[str] | Sequence[str] = (),
 ) -> None
 ```
 
@@ -396,7 +420,7 @@ ______________________________________________________________________
 
 ```python
 fail_if_path_elements_have_trailing_underscores(
-    all_tree_paths: set[tuple[str, ...]],
+    all_tree_paths: AbstractSet[tuple[str, ...]],
 ) -> None
 ```
 
@@ -410,8 +434,8 @@ ______________________________________________________________________
 
 ```python
 fail_if_top_level_elements_repeated_in_paths(
-    all_tree_paths: set[tuple[str, ...]],
-    top_level_namespace: set[str],
+    all_tree_paths: AbstractSet[tuple[str, ...]],
+    top_level_namespace: AbstractSet[str],
 ) -> None
 ```
 
@@ -426,7 +450,7 @@ ______________________________________________________________________
 ```python
 fail_if_top_level_elements_repeated_in_single_path(
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
 ) -> None
 ```
 

@@ -248,7 +248,7 @@ FLAT_QNAMES = {"a__b": 1, "a__c__d": 2, "e": 3}
 FLAT_TREE_PATHS = {("a", "b"): 1, ("a", "c", "d"): 2, ("e",): 3}
 
 
-def _frozen(tree: Mapping[Any, Any]) -> frozendict:
+def _frozen(tree: Mapping[Any, Any]) -> frozendict[Any, Any]:
     return frozendict(
         {k: _frozen(v) if isinstance(v, Mapping) else v for k, v in tree.items()}
     )

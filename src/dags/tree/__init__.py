@@ -1,10 +1,11 @@
 """Module for handling DAG trees with nested dictionaries and qualified names."""
 
 import warnings
-from collections.abc import Callable
-from typing import Any, Literal, overload
+from collections.abc import Set as AbstractSet
+from typing import Literal, overload
 
 from dags._immutables import frozendict
+from dags._typing import UserFunction, UserValue
 from dags.tree.dag_tree import (
     concatenate_functions_tree,
     create_dag_tree,
@@ -30,10 +31,10 @@ from dags.tree.validation import (
 
 
 def one_function_without_tree_logic(
-    function: Callable[..., Any],
+    function: UserFunction,
     tree_path: tuple[str, ...],
-    top_level_namespace: set[str],
-) -> Callable[..., Any]:
+    top_level_namespace: AbstractSet[str],
+) -> UserFunction:
     """Deprecated: Use get_one_function_without_tree_logic instead."""
     warnings.warn(
         message="'one_function_without_tree_logic' is deprecated in favor of "
@@ -52,7 +53,7 @@ def one_function_without_tree_logic(
 @overload
 def functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: Literal[False] = False,
 ) -> QNameFunctionDict: ...
@@ -61,18 +62,18 @@ def functions_without_tree_logic(
 @overload
 def functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: Literal[True],
-) -> frozendict[str, Callable[..., Any]]: ...
+) -> frozendict[str, UserFunction]: ...
 
 
 def functions_without_tree_logic(
     functions: NestedFunctionDict,
-    top_level_namespace: set[str],
+    top_level_namespace: AbstractSet[str],
     *,
     return_immutables: bool = False,
-) -> QNameFunctionDict | frozendict[str, Callable[..., Any]]:
+) -> QNameFunctionDict | frozendict[str, UserFunction]:
     """Deprecated: Use get_functions_without_tree_logic instead."""
     warnings.warn(
         message="'functions_without_tree_logic' is deprecated in favor of "
@@ -89,8 +90,8 @@ def functions_without_tree_logic(
 
 
 def fail_if_paths_are_invalid(
-    *args: Any,
-    **kwargs: Any,
+    *args: UserValue,
+    **kwargs: UserValue,
 ) -> None:
     """Deprecated: Use dags.tree.validation.fail_if_paths_are_invalid instead."""
     warnings.warn(

@@ -3,16 +3,21 @@
 import functools
 import inspect
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, overload
+from types import MappingProxyType
+from typing import overload
 
+from dags._typing import Annotation, UserValue
 from dags.annotations import get_free_arguments
 from dags.exceptions import DagsError, InvalidFunctionArgumentsError
 
+type _Missing = type[inspect._empty]  # noqa: SLF001 - type of `Parameter.empty`
+type _TypesByName = MappingProxyType[str, str] | MappingProxyType[str, _Missing]
+
 
 def _create_signature(
-    args_types: dict[str, str] | dict[str, type[inspect._empty]],
-    kwargs_types: dict[str, str] | dict[str, type[inspect._empty]],
-    return_annotation: Any = inspect.Parameter.empty,
+    args_types: _TypesByName,
+    kwargs_types: _TypesByName,
+    return_annotation: Annotation = inspect.Parameter.empty,
 ) -> inspect.Signature:
     """Create an inspect.Signature object based on args and kwargs.
 
@@ -58,7 +63,7 @@ def with_signature[**P, R](
     args: Mapping[str, str] | Sequence[str] | None = None,
     kwargs: Mapping[str, str] | Sequence[str] | None = None,
     enforce: bool = True,
-    return_annotation: Any = inspect.Parameter.empty,
+    return_annotation: Annotation = inspect.Parameter.empty,
 ) -> Callable[P, R]: ...
 
 
@@ -68,7 +73,7 @@ def with_signature[**P, R](
     args: Mapping[str, str] | Sequence[str] | None = None,
     kwargs: Mapping[str, str] | Sequence[str] | None = None,
     enforce: bool = True,
-    return_annotation: Any = inspect.Parameter.empty,
+    return_annotation: Annotation = inspect.Parameter.empty,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]: ...
 
 
@@ -78,7 +83,7 @@ def with_signature[**P, R](
     args: Mapping[str, str] | Sequence[str] | None = None,
     kwargs: Mapping[str, str] | Sequence[str] | None = None,
     enforce: bool = True,
-    return_annotation: Any = inspect.Parameter.empty,
+    return_annotation: Annotation = inspect.Parameter.empty,
 ) -> Callable[P, R] | Callable[[Callable[P, R]], Callable[P, R]]:
     """Add a signature to a function of type `f(*args, **kwargs)` (decorator).
 
@@ -121,15 +126,16 @@ def with_signature[**P, R](
         _args = _map_names_to_types(args)
         _kwargs = _map_names_to_types(kwargs)
         signature = _create_signature(_args, _kwargs, return_annotation)
-        valid_kwargs: set[str] = set(_kwargs) | set(_args)
+        argnames = tuple(_args)
+        valid_kwargs = frozenset(_kwargs) | frozenset(_args)
         funcname: str = getattr(func, "__name__", "function")
 
         @functools.wraps(func)
         def wrapper_with_signature(*args: P.args, **kwargs: P.kwargs) -> R:
             if enforce:
-                _fail_if_too_many_positional_arguments(args, list(_args), funcname)
-                present_args: set[str] = set(list(_args)[: len(args)])
-                present_kwargs: set[str] = set(kwargs)
+                _fail_if_too_many_positional_arguments(args, argnames, funcname)
+                present_args = frozenset(argnames[: len(args)])
+                present_kwargs = frozenset(kwargs)
                 _fail_if_duplicated_arguments(present_args, present_kwargs, funcname)
                 _fail_if_invalid_keyword_arguments(
                     present_kwargs, valid_kwargs, funcname
@@ -148,7 +154,7 @@ def with_signature[**P, R](
     return decorator_with_signature
 
 
-def forwarder_annotations() -> dict[str, Any]:
+def forwarder_annotations() -> dict[str, type[object]]:  # noqa: IMM001 - Python requires `__annotations__` to be a dict
     """Build `__annotations__` advertising a `*args, **kwargs` forwarder.
 
     Every dags wrapper (`with_signature`, `rename_arguments`, the
@@ -171,7 +177,7 @@ def forwarder_annotations() -> dict[str, Any]:
 
 
 def _fail_if_too_many_positional_arguments(
-    present_args: tuple[Any, ...], argnames: list[str], funcname: str
+    present_args: tuple[UserValue, ...], argnames: tuple[str, ...], funcname: str
 ) -> None:
     if len(present_args) > len(argnames):
         msg = (
@@ -182,7 +188,7 @@ def _fail_if_too_many_positional_arguments(
 
 
 def _fail_if_duplicated_arguments(
-    present_args: set[str], present_kwargs: set[str], funcname: str
+    present_args: frozenset[str], present_kwargs: frozenset[str], funcname: str
 ) -> None:
     problematic = present_args & present_kwargs
     if problematic:
@@ -193,7 +199,7 @@ def _fail_if_duplicated_arguments(
 
 
 def _fail_if_invalid_keyword_arguments(
-    present_kwargs: set[str], valid_kwargs: set[str], funcname: str
+    present_kwargs: frozenset[str], valid_kwargs: frozenset[str], funcname: str
 ) -> None:
     problematic = present_kwargs - valid_kwargs
     if problematic:
@@ -204,9 +210,9 @@ def _fail_if_invalid_keyword_arguments(
 
 
 def _fail_if_missing_arguments(
-    present_args: set[str],
-    present_kwargs: set[str],
-    required_args: set[str],
+    present_args: frozenset[str],
+    present_kwargs: frozenset[str],
+    required_args: frozenset[str],
     funcname: str,
 ) -> None:
     provided = present_args | present_kwargs
@@ -283,7 +289,7 @@ def rename_arguments[**P, R](
 
         @functools.wraps(func)
         def wrapper_rename_arguments(*args: P.args, **kwargs: P.kwargs) -> R:
-            internal_kwargs: dict[str, Any] = {}
+            internal_kwargs: dict[str, UserValue] = {}
             for name, value in kwargs.items():
                 if name in reverse_mapper:
                     internal_kwargs[reverse_mapper[name]] = value
@@ -302,18 +308,18 @@ def rename_arguments[**P, R](
 
 
 def _map_names_to_types(
-    arg: Mapping[str, str] | Sequence[str] | None,
-) -> dict[str, str] | dict[str, type[inspect._empty]]:
+    arg: Mapping[str, str] | Sequence[str] | None,  # noqa: IMM001 - turns what users pass into an immutable mapping
+) -> _TypesByName:
     if arg is None:
-        return {}
+        return MappingProxyType({})
     if isinstance(arg, Mapping):
-        return dict(arg)
+        return MappingProxyType(dict(arg))
     if isinstance(arg, str):
         raise DagsError(
             f"Invalid type for arg: {type(arg)}. Expected Mapping, Sequence, or None."
         )
     if isinstance(arg, Sequence):
-        return dict.fromkeys(arg, inspect.Parameter.empty)
+        return MappingProxyType(dict.fromkeys(arg, inspect.Parameter.empty))
     raise DagsError(
         f"Invalid type for arg: {type(arg)}. Expected Mapping, Sequence, or None."
     )

@@ -5,14 +5,15 @@ are given: a `frozendict` in gives a `frozendict` (or a tuple of keys) out, any
 other mapping gives a dict (or a list of keys), as it always has.
 """
 
-from collections.abc import Iterable
-from typing import Any, overload
+from collections.abc import Mapping
+from typing import overload
 
 import flatten_dict as fd
 import flatten_dict.reducers
 import flatten_dict.splitters
 
 from dags._immutables import frozendict
+from dags._typing import UserValue
 from dags.tree.typing import FlatQNameDict, FlatTreePathDict, NestedStructureDict
 
 # Constants for qualified names
@@ -50,7 +51,9 @@ def tree_path_from_qname(qname: str) -> tuple[str, ...]:
 
 
 @overload
-def flatten_to_qnames(nested: frozendict[str, Any]) -> frozendict[str, Any]: ...
+def flatten_to_qnames(
+    nested: frozendict[str, UserValue],
+) -> frozendict[str, UserValue]: ...
 
 
 @overload
@@ -59,7 +62,7 @@ def flatten_to_qnames(nested: NestedStructureDict) -> FlatQNameDict: ...
 
 def flatten_to_qnames(
     nested: NestedStructureDict,
-) -> FlatQNameDict | frozendict[str, Any]:
+) -> FlatQNameDict | frozendict[str, UserValue]:
     """Flatten a nested dictionary to a flat dictionary with qualified names as keys.
 
     Only the top-level container decides the result type.
@@ -77,14 +80,14 @@ def flatten_to_qnames(
 
 
 @overload
-def qnames(nested: frozendict[str, Any]) -> tuple[str, ...]: ...
+def qnames(nested: frozendict[str, UserValue]) -> tuple[str, ...]: ...
 
 
 @overload
-def qnames(nested: NestedStructureDict) -> list[str]: ...
+def qnames(nested: NestedStructureDict) -> list[str]: ...  # noqa: IMM001 - a `frozendict` as input gives a tuple
 
 
-def qnames(nested: NestedStructureDict) -> list[str] | tuple[str, ...]:
+def qnames(nested: NestedStructureDict) -> list[str] | tuple[str, ...]:  # noqa: IMM001 - a `frozendict` as input gives a tuple
     """Return the qualified names of the leaves of the nested dictionary.
 
     Args:
@@ -100,16 +103,18 @@ def qnames(nested: NestedStructureDict) -> list[str] | tuple[str, ...]:
 
 @overload
 def unflatten_from_qnames(
-    flat_qnames: frozendict[str, Any],
-) -> frozendict[str, Any]: ...
+    flat_qnames: frozendict[str, UserValue],
+) -> frozendict[str, UserValue]: ...
 
 
 @overload
-def unflatten_from_qnames(flat_qnames: FlatQNameDict) -> NestedStructureDict: ...
+def unflatten_from_qnames(
+    flat_qnames: Mapping[str, UserValue],
+) -> NestedStructureDict: ...
 
 
 def unflatten_from_qnames(
-    flat_qnames: FlatQNameDict | frozendict[str, Any],
+    flat_qnames: Mapping[str, UserValue],
 ) -> NestedStructureDict:
     """Return a nested dictionary from a flat dictionary with qualified names as keys.
 
@@ -123,14 +128,14 @@ def unflatten_from_qnames(
     """
     nested = fd.unflatten(flat_qnames, splitter=_qualified_name_splitter)
     if isinstance(flat_qnames, frozendict):
-        return _freeze_branches(nested, map(tree_path_from_qname, flat_qnames))
+        return _freeze_branches(nested, tuple(map(tree_path_from_qname, flat_qnames)))
     return nested
 
 
 @overload
 def flatten_to_tree_paths(
-    nested: frozendict[str, Any],
-) -> frozendict[tuple[str, ...], Any]: ...
+    nested: frozendict[str, UserValue],
+) -> frozendict[tuple[str, ...], UserValue]: ...
 
 
 @overload
@@ -139,7 +144,7 @@ def flatten_to_tree_paths(nested: NestedStructureDict) -> FlatTreePathDict: ...
 
 def flatten_to_tree_paths(
     nested: NestedStructureDict,
-) -> FlatTreePathDict | frozendict[tuple[str, ...], Any]:
+) -> FlatTreePathDict | frozendict[tuple[str, ...], UserValue]:
     """Flatten a nested dictionary to a flat dictionary with tree paths as keys.
 
     Only the top-level container decides the result type.
@@ -157,16 +162,16 @@ def flatten_to_tree_paths(
 
 
 @overload
-def tree_paths(nested: frozendict[str, Any]) -> tuple[tuple[str, ...], ...]: ...
+def tree_paths(nested: frozendict[str, UserValue]) -> tuple[tuple[str, ...], ...]: ...
 
 
 @overload
-def tree_paths(nested: NestedStructureDict) -> list[tuple[str, ...]]: ...
+def tree_paths(nested: NestedStructureDict) -> list[tuple[str, ...]]: ...  # noqa: IMM001 - a `frozendict` as input gives a tuple
 
 
 def tree_paths(
     nested: NestedStructureDict,
-) -> list[tuple[str, ...]] | tuple[tuple[str, ...], ...]:
+) -> list[tuple[str, ...]] | tuple[tuple[str, ...], ...]:  # noqa: IMM001 - a `frozendict` as input gives a tuple
     """Return the tree paths of the leaves of the nested dictionary.
 
     Args:
@@ -182,18 +187,18 @@ def tree_paths(
 
 @overload
 def unflatten_from_tree_paths(
-    flat_tree_paths: frozendict[tuple[str, ...], Any],
-) -> frozendict[str, Any]: ...
+    flat_tree_paths: frozendict[tuple[str, ...], UserValue],
+) -> frozendict[str, UserValue]: ...
 
 
 @overload
 def unflatten_from_tree_paths(
-    flat_tree_paths: FlatTreePathDict,
+    flat_tree_paths: Mapping[tuple[str, ...], UserValue],
 ) -> NestedStructureDict: ...
 
 
 def unflatten_from_tree_paths(
-    flat_tree_paths: FlatTreePathDict | frozendict[tuple[str, ...], Any],
+    flat_tree_paths: Mapping[tuple[str, ...], UserValue],
 ) -> NestedStructureDict:
     """Return a nested dictionary from a flat dictionary with tree paths as keys.
 
@@ -207,13 +212,13 @@ def unflatten_from_tree_paths(
     """
     nested = fd.unflatten(flat_tree_paths, splitter="tuple")
     if isinstance(flat_tree_paths, frozendict):
-        return _freeze_branches(nested, flat_tree_paths)
+        return _freeze_branches(nested, tuple(flat_tree_paths))
     return nested
 
 
 def _freeze_branches(
-    nested: NestedStructureDict, leaf_paths: Iterable[tuple[str, ...]]
-) -> frozendict[str, Any]:
+    nested: NestedStructureDict, leaf_paths: tuple[tuple[str, ...], ...]
+) -> frozendict[str, UserValue]:
     """Turn every level of `nested` that leads to a leaf path into a `frozendict`.
 
     Leaves are told apart from branches by their paths, so a leaf value that is
@@ -223,7 +228,9 @@ def _freeze_branches(
         path[:depth] for path in leaf_paths for depth in range(1, len(path))
     }
 
-    def freeze(node: NestedStructureDict, prefix: tuple[str, ...]) -> frozendict:
+    def freeze(
+        node: NestedStructureDict, prefix: tuple[str, ...]
+    ) -> frozendict[str, UserValue]:
         return frozendict(
             {
                 key: freeze(value, (*prefix, key))

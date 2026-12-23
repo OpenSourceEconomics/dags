@@ -17,7 +17,10 @@ else:
         is built, so no value is ever an instance of this class.
         """
 
-        def __init__(self, items: Mapping[K, V] | Iterable[tuple[K, V]] = ()) -> None:
+        def __init__(
+            self,
+            items: Mapping[K, V] | Iterable[tuple[K, V]] = (),  # noqa: IMM001 - takes what the built-in takes
+        ) -> None:
             raise NotImplementedError
 
         def __getitem__(self, key: K) -> V:
