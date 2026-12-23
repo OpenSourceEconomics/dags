@@ -43,7 +43,9 @@ PROJECTS: Mapping[str, Project] = {
         url="https://github.com/OpenSourceEconomics/pylcm",
         environment="tests-cpu",
         tests=(
-            "tests/regime_building",
+            "tests/regime_building/test_create_regime_params_template.py",
+            "tests/regime_building/test_regime_processing.py",
+            "tests/regime_building/test_required_phase_annotations.py",
             "tests/test_analytical_solution.py",
             "tests/test_argument_annotations.py",
             "tests/test_benchmark_models_construct.py",
