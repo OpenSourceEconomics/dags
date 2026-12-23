@@ -11,6 +11,9 @@ releases are available on [conda-forge](https://anaconda.org/conda-forge/dags).
   runtime type checkers can resolve them; "Tree Types" in the API reference says how
   deep they check (:ghuser:`hmgaudecker`).
 
+- :gh:`98` Test pylcm and ttsim with the dags of each pull request
+  (:ghuser:`hmgaudecker`).
+
 ## 0.8.0
 
 - :gh:`95` Add `return_immutables` to the functions that build containers, returning a

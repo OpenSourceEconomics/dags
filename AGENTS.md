@@ -16,6 +16,7 @@ This project uses [pixi](https://pixi.sh) for environment management.
 pixi run -e py314 tests          # Run tests with Python 3.14
 pixi run -e py315 tests          # Run tests with Python 3.15
 pixi run -e py314 tests-with-cov # Run tests with coverage
+pixi run -e py314 downstream pylcm # Test pylcm or ttsim with this dags
 prek run ty --all-files          # Type checking (ty runs as a prek hook)
 prek run --all-files             # Linting, formatting & type checking
 pixi run -e docs build-docs      # Build HTML docs with Jupyter Book

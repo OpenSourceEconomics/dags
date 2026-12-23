@@ -74,6 +74,8 @@ python = ">=3.12,<3.16"
 [tool.pixi.pypi-dependencies]
 dags = { path = ".", editable = true }
 pdbp = "*"
+[tool.pixi.tasks]
+downstream = "python scripts/downstream.py"
 [tool.pixi.feature.docs.dependencies]
 jupyter-book = ">=2.1.7"
 mystmd = ">=1.13.0"
@@ -140,6 +142,12 @@ per-file-ignores."docs/**/*" = [
   "D103",   # Missing docstring in public function
   "D104",   # Missing docstring in public package
   "T201",   # print found
+]
+per-file-ignores."scripts/*" = [
+  "INP001", # The folder is not a package
+  "S603",   # Subprocess call with input that is not a literal
+  "S607",   # Program that is found by its name
+  "T201",   # Use of print
 ]
 per-file-ignores."tests/*" = [
   "ANN001",  # Missing type annotation for function argument
