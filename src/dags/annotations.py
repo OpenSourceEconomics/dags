@@ -8,7 +8,6 @@ from types import MappingProxyType, UnionType
 from typing import (
     Literal,
     TypeAliasType,
-    TypeVar,
     Union,
     get_args,
     get_origin,
@@ -182,8 +181,9 @@ def ensure_annotations_are_strings(
 
     In Python 3.14+, annotations may be evaluated at runtime rather than stored
     as strings. This function converts any non-string annotations to their string
-    representation. `type` aliases get the representation of the type they stand for,
-    so that equivalent annotations compare equal.
+    representation. The `type` aliases of dags get the representation of the type they
+    stand for, so that equivalent annotations compare equal. Those of other packages
+    keep their names.
 
     Args:
         annotations: Dictionary of annotation names to their values.
@@ -208,7 +208,10 @@ def _get_str_repr(obj: Annotation) -> str:
 def _expand_aliases(
     annotation: Annotation, *, enclosing: frozenset[TypeAliasType]
 ) -> Annotation:
-    """Replace `type` aliases in an annotation by the types they stand for.
+    """Replace the `type` aliases of dags in an annotation by what they stand for.
+
+    The aliases of other packages stay as they are. Their names can carry a meaning: a
+    project may have two aliases for one type to tell apart what a variable is for.
 
     Args:
         annotation: The annotation to expand.
@@ -217,47 +220,25 @@ def _expand_aliases(
 
     Returns:
     -------
-        The annotation without aliases, except for recursive ones and those whose
-        definition uses a name that is not available at runtime.
+        The annotation without aliases of dags, except for recursive ones.
 
     """
+    if isinstance(annotation, TypeAliasType):
+        is_from_dags = annotation.__module__.partition(".")[0] == "dags"
+        if annotation in enclosing or not is_from_dags:
+            return annotation
+        return _expand_aliases(annotation.__value__, enclosing=enclosing | {annotation})
     if isinstance(annotation, list):  # The parameters of a `Callable`
         return [_expand_aliases(a, enclosing=enclosing) for a in annotation]
 
     origin = get_origin(annotation)
     args = get_args(annotation)
     expanded_args = tuple(_expand_aliases(a, enclosing=enclosing) for a in args)
-
-    alias = annotation if isinstance(annotation, TypeAliasType) else origin
-    if isinstance(alias, TypeAliasType) and alias not in enclosing:
-        try:
-            definition = _get_definition(alias, expanded_args)
-        except NameError:
-            return annotation
-        return _expand_aliases(definition, enclosing=enclosing | {alias})
-
-    if isinstance(alias, TypeAliasType) or expanded_args == args:
+    if expanded_args == args:
         return annotation
     if origin in (Union, UnionType):
         return functools.reduce(operator.or_, expanded_args)
     return origin[expanded_args]
-
-
-def _get_definition(alias: TypeAliasType, args: tuple[Annotation, ...]) -> Annotation:
-    """Get the type an alias stands for, with `args` in place of its parameters."""
-    definition = alias.__value__
-    arguments = dict(zip(alias.__type_params__, args, strict=False))
-    if isinstance(definition, TypeVar):
-        return arguments.get(definition, definition)
-    parameters = getattr(definition, "__parameters__", ())
-    if not arguments or not parameters:
-        return definition
-    filled = definition[tuple(arguments.get(p, p) for p in parameters)]
-    if get_origin(filled) is Union:
-        # Before Python 3.14, `T | None` gives an `Optional`, not a union like
-        # `int | None`.
-        return functools.reduce(operator.or_, get_args(filled))
-    return filled
 
 
 def _has_args_kwargs_annotation_mismatch(

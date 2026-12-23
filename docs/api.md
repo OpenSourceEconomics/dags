@@ -182,9 +182,10 @@ Static type checkers check the leaves at every level. Runtime type checkers such
 beartype check them on the first two levels only: below that, they accept any mapping. A
 wrong leaf further down, such as a string in a tree of functions, is not reported.
 
-With `set_annotations=True`, `type` aliases count as the types they stand for, so an
+With `set_annotations=True`, these aliases count as the types they stand for, so an
 argument annotated with `NestedInputDict` accepts the result of a function that returns
-a `NestedOutputDict`.
+a `NestedOutputDict`. Your own `type` aliases are compared by name: two aliases for
+`float` do not match, which lets you tell apart what a variable is for.
 
 ______________________________________________________________________
 
