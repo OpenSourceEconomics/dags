@@ -1,6 +1,9 @@
 # Claude Code
 .claude/
 
+# Clones of `scripts/downstream.py`
+.downstream/
+
 # Distribution / packaging
 *.egg
 *.egg-info/
