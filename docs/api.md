@@ -167,6 +167,27 @@ Two things to keep in mind:
 
 ______________________________________________________________________
 
+## Tree Types
+
+`dags.tree.typing` has the types that the tree functions use in their signatures. The
+nested ones are mappings from strings to leaves or to further mappings of the same kind:
+
+| Type                                                         | Leaves          |
+| ------------------------------------------------------------ | --------------- |
+| `NestedStructureDict`, `NestedInputDict`, `NestedOutputDict` | any value       |
+| `NestedFunctionDict`                                         | functions       |
+| `NestedInputStructureDict`, `NestedTargetDict`               | strings or None |
+
+Static type checkers check the leaves at every level. Runtime type checkers such as
+beartype check them on the first two levels only: below that, they accept any mapping. A
+wrong leaf further down, such as a string in a tree of functions, is not reported.
+
+With `set_annotations=True`, `type` aliases count as the types they stand for, so an
+argument annotated with `NestedInputDict` accepts the result of a function that returns
+a `NestedOutputDict`.
+
+______________________________________________________________________
+
 ## Tree Utilities
 
 All tree symbols are available from `dags.tree`.
@@ -218,7 +239,7 @@ ______________________________________________________________________
 ### `dags.tree.unflatten_from_qnames`
 
 ```python
-unflatten_from_qnames(flat_qnames: FlatQNameDict) -> NestedStructureDict
+unflatten_from_qnames(flat_qnames: Mapping[str, Any]) -> NestedStructureDict
 ```
 
 Restore a nested dict from a flat dict with qualified name keys.
@@ -242,7 +263,9 @@ ______________________________________________________________________
 ### `dags.tree.unflatten_from_tree_paths`
 
 ```python
-unflatten_from_tree_paths(flat_tree_paths: FlatTreePathDict) -> NestedStructureDict
+unflatten_from_tree_paths(
+    flat_tree_paths: Mapping[tuple[str, ...], Any],
+) -> NestedStructureDict
 ```
 
 Restore a nested dict from a flat dict with tuple keys.
