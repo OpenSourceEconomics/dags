@@ -224,7 +224,7 @@ def _expand_aliases(
 
     """
     if isinstance(annotation, TypeAliasType):
-        is_from_dags = annotation.__module__.partition(".")[0] == "dags"
+        is_from_dags = (annotation.__module__ or "").partition(".")[0] == "dags"
         if annotation in enclosing or not is_from_dags:
             return annotation
         return _expand_aliases(annotation.__value__, enclosing=enclosing | {annotation})
@@ -238,7 +238,8 @@ def _expand_aliases(
         return annotation
     if origin in (Union, UnionType):
         return functools.reduce(operator.or_, expanded_args)
-    return origin[expanded_args]
+    # `TypeGuard` and similar forms refuse a tuple.
+    return origin[expanded_args[0] if len(expanded_args) == 1 else expanded_args]
 
 
 def _has_args_kwargs_annotation_mismatch(

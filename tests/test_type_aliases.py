@@ -7,7 +7,7 @@ annotations being actual alias objects, not strings.
 """
 
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 import networkx as nx
 import pytest
@@ -48,6 +48,9 @@ type _Unresolvable = Decimal
         (FlatQNameDict, dict[str, Any]),
         (FlatQNameDict | None, dict[str, Any] | None),
         (list[FlatQNameDict] | None, list[dict[str, Any]] | None),
+        (list[FlatQNameDict], list[dict[str, Any]]),
+        (TypeGuard[NestedInputDict], TypeGuard[Mapping[str, Any]]),
+        (TypeGuard[NestedInputDict] | None, TypeGuard[NestedOutputDict] | None),
         (Dag, nx.DiGraph),
         (Dag | None, nx.DiGraph | None),
         (Callable[[FlatQNameDict], int] | None, Callable[[dict[str, Any]], int] | None),
@@ -75,6 +78,22 @@ def test_alias_of_another_package_keeps_its_name(
 ) -> None:
     result = ensure_annotations_are_strings({"x": alias})
     assert result == {"x": expected}
+
+
+def test_alias_without_a_module_keeps_its_name() -> None:
+    namespace: dict[str, Any] = {"__name__": None}
+    exec("type _Dynamic = float", namespace)  # noqa: S102 - defines the alias
+    alias = namespace["_Dynamic"]
+    assert alias.__module__ is None
+    assert ensure_annotations_are_strings({"x": alias}) == {"x": "_Dynamic"}
+
+
+def test_concatenate_functions_accepts_type_guard_for_a_tree() -> None:
+    def is_tree(x: object) -> TypeGuard[NestedInputDict]:
+        return isinstance(x, Mapping)
+
+    func = concatenate_functions([is_tree], "is_tree", set_annotations=True)
+    assert func(x={})
 
 
 def test_concatenate_functions_accepts_equivalent_aliases() -> None:

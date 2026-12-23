@@ -540,7 +540,8 @@ def _harmonize_functions(
     functions: Mapping[str, UserFunction] | Sequence[UserFunction],  # noqa: IMM001 - turns what users pass into an immutable mapping
 ) -> MappingProxyType[str, UserFunction]:
     if isinstance(functions, Mapping):
-        return MappingProxyType(dict(functions))
+        # `dict(functions)` would ignore the `items` of a custom dict.
+        return MappingProxyType(dict(functions.items()))
     return MappingProxyType(
         {func.__name__: func for func in functions}  # ty: ignore[missing-attribute]
     )
