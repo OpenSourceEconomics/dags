@@ -1,6 +1,4 @@
-"""When annotations are compared, the `type` aliases of dags match what they stand for.
-
-The aliases of other packages are told apart by their names.
+"""`type` aliases match the types they stand for when annotations are compared.
 
 Do not add "from __future__ import annotations" here -- the tests rely on
 annotations being actual alias objects, not strings.
@@ -28,11 +26,9 @@ from dags.tree.typing import (
 if TYPE_CHECKING:
     from decimal import Decimal
 
-# Two roles of the same type, as projects that use dags define them.
-type _State = float
-type _Action = float
-type _Tree = NestedInputDict
+type _Same[T] = T
 type _Optional[T] = T | None
+type _Pair[K, V] = Mapping[V, K]
 type _Unresolvable = Decimal
 
 
@@ -51,6 +47,10 @@ type _Unresolvable = Decimal
         (Dag, nx.DiGraph),
         (Dag | None, nx.DiGraph | None),
         (Callable[[FlatQNameDict], int] | None, Callable[[dict[str, Any]], int] | None),
+        (_Same[int], int),
+        (_Same[_Same[int]], int),
+        (_Optional[int], int | None),
+        (_Pair[int, str] | None, Mapping[str, int] | None),
     ],
 )
 def test_alias_has_the_string_of_the_type_it_stands_for(
@@ -60,21 +60,9 @@ def test_alias_has_the_string_of_the_type_it_stands_for(
     assert result["alias"] == result["equivalent"]
 
 
-@pytest.mark.parametrize(
-    ("alias", "expected"),
-    [
-        (_State, "_State"),
-        (_Action, "_Action"),
-        (_Tree, "_Tree"),
-        (_Optional[int], "_Optional"),
-        (_Unresolvable, "_Unresolvable"),
-    ],
-)
-def test_alias_of_another_package_keeps_its_name(
-    alias: Annotation, expected: str
-) -> None:
-    result = ensure_annotations_are_strings({"x": alias})
-    assert result == {"x": expected}
+def test_alias_that_cannot_be_evaluated_keeps_its_name() -> None:
+    result = ensure_annotations_are_strings({"x": _Unresolvable})
+    assert result == {"x": "_Unresolvable"}
 
 
 def test_concatenate_functions_accepts_equivalent_aliases() -> None:
@@ -99,12 +87,12 @@ def test_concatenate_functions_accepts_alias_and_the_type_it_stands_for() -> Non
     assert func() == 2
 
 
-def test_concatenate_functions_tells_aliases_of_another_package_apart() -> None:
-    def data(x: int) -> _State:
+def test_concatenate_functions_rejects_aliases_for_different_types() -> None:
+    def data(x: int) -> _Same[int]:
         return x
 
-    def result(data: _Action) -> float:
+    def result(data: _Same[str]) -> str:
         return data
 
-    with pytest.raises(AnnotationMismatchError, match="'data: _Action'"):
+    with pytest.raises(AnnotationMismatchError):
         concatenate_functions([data, result], "result", set_annotations=True)

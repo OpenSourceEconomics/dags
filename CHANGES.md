@@ -9,7 +9,8 @@ releases are available on [conda-forge](https://anaconda.org/conda-forge/dags).
 - :gh:`97` Parameters that take a set of names also accept a frozenset in their
   annotations, and the types in `dags.tree.typing` are `type` statements, so that
   runtime type checkers can resolve them; "Tree Types" in the API reference says how
-  deep they check (:ghuser:`hmgaudecker`).
+  deep they check. `type` aliases count as the types they stand for when annotations are
+  compared (:ghuser:`hmgaudecker`).
 
 - :gh:`98` Test pylcm and ttsim with the dags of each pull request
   (:ghuser:`hmgaudecker`).
